@@ -32,7 +32,7 @@ def options_from_user_input(user_input: dict[str, Any]) -> dict[str, Any]:
     if user_input.get("clear_pin"):
         out[CONF_PIN_HASH] = ""
     elif user_input.get("pin"):
-        out[CONF_PIN_HASH] = hash_control_pin(user_input["pin"])
+        out[CONF_PIN_HASH] = hash_control_pin(user_input["pin"].strip())
     return out
 
 
@@ -50,6 +50,17 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input: dict[str, Any] | None = None):
         errors = {}
         if user_input:
+            base = {
+                CONF_PHONE: user_input[CONF_PHONE],
+                CONF_PASSWORD: user_input[CONF_PASSWORD],
+            }
+            pin = (user_input.get("pin") or "").strip()
+            if pin:
+                try:
+                    base[CONF_PIN_HASH] = hash_control_pin(pin)
+                except MgIndiaApiError:
+                    errors["pin"] = "invalid_pin"
+        if user_input and not errors:
             try:
                 client = MgIndiaClient(
                     async_get_clientsession(self.hass),
@@ -59,13 +70,7 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vehicles = await client.vehicles()
                 if not vehicles:
                     raise MgIndiaApiError("No vehicles returned")
-                self._base = {
-                    CONF_PHONE: user_input[CONF_PHONE],
-                    CONF_PASSWORD: user_input[CONF_PASSWORD],
-                }
-                pin = user_input.get("pin")
-                if pin:
-                    self._base[CONF_PIN_HASH] = hash_control_pin(pin)
+                self._base = base
                 self._vehicles = vehicles
                 if len(vehicles) == 1:
                     v = vehicles[0]
