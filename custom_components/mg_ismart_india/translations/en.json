@@ -31,7 +31,8 @@
     },
     "abort": {
       "reauth_successful": "Re-authentication was successful",
-      "wrong_vehicle": "This MG account does not include the vehicle set up in this entry."
+      "wrong_vehicle": "This MG account does not include the vehicle set up in this entry.",
+      "reauth_entry_missing": "The integration entry no longer exists."
     }
   },
   "options": {

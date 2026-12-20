@@ -125,7 +125,9 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None):
         errors = {}
-        entry = self._get_reauth_entry()
+        entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
+        if entry is None:
+            return self.async_abort(reason="reauth_entry_missing")
         if user_input is not None:
             password = user_input[CONF_PASSWORD]
             # A fresh client, so a refusal latched on the shared one cannot block the user's own sign-in.

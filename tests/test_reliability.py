@@ -138,7 +138,7 @@ def _reauth(monkeypatch, entries, target, vehicles, password):
     hass = types.SimpleNamespace(
         data={"mg_ismart_india": {"accounts": {PHONE: {"client": shared, "entries": set()}}}},
         config_entries=types.SimpleNamespace(
-            async_get_known_entry=lambda eid: next(e for e in entries if e.entry_id == eid),
+            async_get_entry=lambda eid: next((e for e in entries if e.entry_id == eid), None),
             async_entries=lambda domain: list(entries),
             async_update_entry=update_entry,
             async_schedule_reload=reloads.append,
@@ -147,6 +147,13 @@ def _reauth(monkeypatch, entries, target, vehicles, password):
     )
     monkeypatch.setattr(
         config_entries.persistent_notification, "async_dismiss", lambda *a, **k: None
+    )
+    # HA >= 2025.1 adds the entry title to reauth forms through its own lookup, which the
+    # fake hass does not provide; use the base form builder (2024.8 has no such wrapper).
+    monkeypatch.setattr(
+        config_flow.MgIndiaConfigFlow,
+        "async_show_form",
+        config_entries.data_entry_flow.FlowHandler.async_show_form,
     )
     monkeypatch.setattr(config_flow, "MgIndiaClient", FakeClient)
     monkeypatch.setattr(config_flow, "async_get_clientsession", lambda hass: None)
@@ -228,6 +235,24 @@ def test_same_password_after_a_provider_limit_reloads_each_entry_once(monkeypatc
     assert logins == [(PHONE, "old")]  # one sign-in, on the user's submit only
     assert sorted(reloads) == ["a", "b"]
     assert shared.password == "old" and shared._login_rejected is None
+
+
+def test_reauth_for_a_deleted_entry_aborts_without_signing_in(monkeypatch):
+    monkeypatch.setattr(config_flow, "MgIndiaClient", lambda *a: pytest.fail("signed in"))
+    monkeypatch.setattr(
+        config_entries.persistent_notification, "async_dismiss", lambda *a, **k: None
+    )
+    flow = config_flow.MgIndiaConfigFlow()
+    flow.hass = types.SimpleNamespace(
+        config_entries=types.SimpleNamespace(
+            async_get_entry=lambda eid: None,
+            flow=types.SimpleNamespace(async_progress_by_handler=lambda *a, **k: []),
+        )
+    )
+    flow.flow_id, flow.handler = "test", config_flow.DOMAIN
+    flow.context = {"source": "reauth", "entry_id": "gone"}
+    result = asyncio.run(flow.async_step_reauth_confirm({"password": "new"}))
+    assert (result["type"], result["reason"]) == ("abort", "reauth_entry_missing")
 
 
 def test_diagnostics_adds_only_numeric_allowlisted_values():
