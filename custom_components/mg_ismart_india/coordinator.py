@@ -8,7 +8,7 @@ import logging
 from typing import TypeVar
 
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from aiohttp import ClientError
@@ -17,7 +17,6 @@ from mg_ismart_india_client import (
     MgIndiaClient,
     MgIndiaCommandIndeterminate,
     MgIndiaLoginRejected,
-    MgIndiaVehicleUnreachable,
     Snapshot,
 )
 
@@ -63,8 +62,9 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
         try:
             async with self.client.for_vehicle(self.vin, self.pin_hash) as c:
                 snap = await self._fetch(c)
-        except MgIndiaLoginRejected:
-            raise
+        except MgIndiaLoginRejected as err:
+            # Only a definitive login refusal: HA stops polling and asks the user to sign in again.
+            raise ConfigEntryAuthFailed from err
         except (MgIndiaApiError, ClientError, TimeoutError) as err:
             raise UpdateFailed(str(err) or type(err).__name__) from err
         s = snap.status
@@ -85,14 +85,8 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
         # Same as client.snapshot(), but the single status poll also asks for
         # the charging frame (status.charge stays None when none arrives).
         caps = await c.refresh_capabilities()
-        try:
-            status = await c.status(include_charge=True)
-        except (MgIndiaLoginRejected, MgIndiaVehicleUnreachable):
-            # A car that didn't answer the status request would only be woken again.
-            raise
-        except (ClientError, TimeoutError, MgIndiaApiError) as err:
-            _LOGGER.warning("EV charge poll failed, using status only: %s", err)
-            status = await c.status()
+        # The client keeps ordinary status when only the optional charge read is refused.
+        status = await c.status(include_charge=True)
         if c.vin != vehicle.vin:
             raise MgIndiaApiError("VIN changed during snapshot")
         return Snapshot(vehicle, caps, status)

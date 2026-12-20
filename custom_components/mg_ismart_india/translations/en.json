@@ -15,12 +15,23 @@
         "data": {
           "vin": "Vehicle"
         }
+      },
+      "reauth_confirm": {
+        "title": "MG iSMART India",
+        "data": {
+          "password": "MG iSMART password"
+        }
       }
     },
     "error": {
       "invalid_pin": "Use a 4-digit vehicle control PIN.",
       "cannot_connect": "Could not connect or authenticate. Check the 10 digit Indian mobile number and MG iSMART password.",
-      "mfa_enabled": "Multi-factor login is on for this MG account. Turn it off in the MG iSMART app's security settings, then try again."
+      "mfa_enabled": "Multi-factor login is on for this MG account. Turn it off in the MG iSMART app's security settings, then try again.",
+      "invalid_auth": "The MG iSMART password was rejected."
+    },
+    "abort": {
+      "reauth_successful": "Re-authentication was successful",
+      "wrong_vehicle": "This MG account does not include the vehicle set up in this entry."
     }
   },
   "options": {

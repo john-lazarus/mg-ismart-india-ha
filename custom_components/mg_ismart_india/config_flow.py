@@ -2,13 +2,21 @@ from __future__ import annotations
 from typing import Any
 import voluptuous as vol
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import (
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 from mg_ismart_india_client import (
     MgIndiaApiError,
     MgIndiaClient,
+    MgIndiaLoginRejected,
     MgIndiaMfaRequired,
     hash_control_pin,
 )
+from mg_ismart_india_client.crypto import normalize_phone
 from .const import (
     CONF_PASSWORD,
     CONF_PHONE,
@@ -111,6 +119,60 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 }
             ),
         )
+
+    async def async_step_reauth(self, entry_data):
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None):
+        errors = {}
+        entry = self._get_reauth_entry()
+        if user_input is not None:
+            password = user_input[CONF_PASSWORD]
+            # A fresh client, so a refusal latched on the shared one cannot block the user's own sign-in.
+            client = MgIndiaClient(
+                async_get_clientsession(self.hass), entry.data[CONF_PHONE], password
+            )
+            try:
+                vehicles = await client.vehicles()
+            except MgIndiaMfaRequired:
+                errors["base"] = "mfa_enabled"
+            except MgIndiaLoginRejected:
+                errors["base"] = "invalid_auth"
+            except Exception:
+                errors["base"] = "cannot_connect"
+            else:
+                if entry.data[CONF_VIN] not in {v.vin for v in vehicles}:
+                    return self.async_abort(reason="wrong_vehicle")
+                self._apply_new_password(entry.data[CONF_PHONE], password)
+                return self.async_abort(reason="reauth_successful")
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_PASSWORD): TextSelector(
+                        TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                    )
+                }
+            ),
+            errors=errors,
+        )
+
+    def _apply_new_password(self, phone: str, password: str) -> None:
+        """Give every entry of this MG account the confirmed password; reload each enabled one once."""
+        phone = normalize_phone(phone)
+        account = self.hass.data.get(DOMAIN, {}).get("accounts", {}).get(phone)
+        if account is not None:
+            account["client"].password = password
+            account["client"].reset_login_rejection()
+        for e in self.hass.config_entries.async_entries(DOMAIN):
+            if normalize_phone(e.data[CONF_PHONE]) != phone:
+                continue
+            changed = self.hass.config_entries.async_update_entry(
+                e, data={**e.data, CONF_PASSWORD: password}
+            )
+            # A loaded entry whose data changed is reloaded by its own update listener.
+            if not e.disabled_by and not (changed and e.state is ConfigEntryState.LOADED):
+                self.hass.config_entries.async_schedule_reload(e.entry_id)
 
 
 class MgIndiaOptionsFlow(config_entries.OptionsFlow):
