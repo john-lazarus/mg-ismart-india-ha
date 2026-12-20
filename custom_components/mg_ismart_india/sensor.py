@@ -73,6 +73,14 @@ TYRES = [
 M = SensorStateClass.MEASUREMENT
 # (key, name, unit, device_class, charge attribute, state class)
 CHARGE_SENSORS = [
+    (
+        "charging_status_time",
+        "Charging Status Time",
+        None,
+        SensorDeviceClass.TIMESTAMP,
+        "status_time",
+        None,
+    ),
     ("fuel_level", "Battery", PERCENTAGE, SensorDeviceClass.BATTERY, "soc", None),
     (
         "charge_time_remaining",
@@ -188,6 +196,8 @@ class MgChargeSensor(MgIndiaEntity, SensorEntity):
         self._attr_device_class = device_class
         self._attr = attr
         self._attr_state_class = state_class
+        if key == "charging_status_time":
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
     @property
     def native_value(self):
