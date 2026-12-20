@@ -61,12 +61,14 @@ class MgWindows(_Base):
         await self.coordinator.async_run_command(
             "Open windows",
             lambda: self.client.control_windows(True, self.caps.window_param_ids),
+            refresh_if_indeterminate=True,
         )
 
     async def async_close_cover(self, **kwargs):
         await self.coordinator.async_run_command(
             "Close windows",
             lambda: self.client.control_windows(False, self.caps.window_param_ids),
+            refresh_if_indeterminate=True,
         )
 
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 import logging
@@ -14,6 +15,7 @@ from aiohttp import ClientError
 from mg_ismart_india_client import (
     MgIndiaApiError,
     MgIndiaClient,
+    MgIndiaCommandIndeterminate,
     MgIndiaLoginRejected,
     MgIndiaVehicleUnreachable,
     Snapshot,
@@ -96,7 +98,10 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
         return Snapshot(vehicle, caps, status)
 
     async def async_run_command(
-        self, name: str, operation: Callable[[], Awaitable[_T]]
+        self,
+        name: str,
+        operation: Callable[[], Awaitable[_T]],
+        refresh_if_indeterminate: bool = False,
     ) -> _T:
         if self._command_lock.locked():
             raise HomeAssistantError(
@@ -119,6 +124,10 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
             except Exception as err:
                 self.last_command_status = "failed"
                 self.last_command_error = str(err)
+                if refresh_if_indeterminate and isinstance(err, MgIndiaCommandIndeterminate):
+                    # Lock already released here; a failed read must not hide the original error.
+                    with contextlib.suppress(Exception):
+                        await self.async_request_refresh()
                 raise
             finally:
                 self.command_in_progress = False

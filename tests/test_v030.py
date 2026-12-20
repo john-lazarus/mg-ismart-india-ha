@@ -161,3 +161,65 @@ def test_unanswered_first_refresh_retries_once_at_parked_interval(monkeypatch):
     with pytest.raises(ConfigEntryError):
         asyncio.run(async_setup_entry(hass, e))
     assert scheduled == [1800, 1800] and cancelled == [1800]
+
+
+def test_window_command_indeterminate_refreshes_once_after_lock():
+    import pytest
+    from custom_components.mg_ismart_india.cover import MgSunroof, MgWindows
+    from mg_ismart_india_client import MgIndiaCommandIndeterminate
+
+    async def run():
+        client = MgIndiaClient(None, "9876543210", "pw")
+        coord = MgIndiaCoordinator(None, client, "V", None, 30, 5)
+        refreshes = []
+
+        async def failing_refresh():
+            assert not client._lock.locked()  # after leaving for_vehicle()
+            refreshes.append(1)
+            raise MgIndiaApiError("read failed")
+
+        coord.async_request_refresh = failing_refresh
+        sent = MgIndiaCommandIndeterminate("sent, outcome unknown")
+
+        async def indeterminate():
+            raise sent
+
+        async def rejected():
+            raise MgIndiaApiError("rejected")
+
+        with pytest.raises(MgIndiaCommandIndeterminate) as info:
+            await coord.async_run_command(
+                "Close windows", indeterminate, refresh_if_indeterminate=True
+            )
+        assert info.value is sent and refreshes == [1]
+        assert coord.last_command_status == "failed"
+        assert coord.command_in_progress is False
+        with pytest.raises(MgIndiaCommandIndeterminate):
+            await coord.async_run_command("Lock", indeterminate)
+        with pytest.raises(MgIndiaApiError):
+            await coord.async_run_command(
+                "Close windows", rejected, refresh_if_indeterminate=True
+            )
+        assert refreshes == [1]
+
+        calls = []
+
+        async def run_command(name, op, **kw):
+            calls.append((name, kw))
+
+        fake = types.SimpleNamespace(
+            data=Snapshot(
+                Vehicle("V", "Car"), Capabilities(window_param_ids=(9,)), Status()
+            ),
+            async_run_command=run_command,
+        )
+        await MgWindows(fake, client).async_open_cover()
+        await MgWindows(fake, client).async_close_cover()
+        await MgSunroof(fake, client).async_close_cover()
+        assert calls == [
+            ("Open windows", {"refresh_if_indeterminate": True}),
+            ("Close windows", {"refresh_if_indeterminate": True}),
+            ("Close sunroof", {}),
+        ]
+
+    asyncio.run(run())
