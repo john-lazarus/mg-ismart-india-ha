@@ -97,6 +97,13 @@ Uses the mg-ismart-india-client 0.2.1 package instead of the bundled protocol co
 Uses the mg-ismart-india-client 0.3.0 package. Adds a Charging Power sensor for electric models. Shows a clear message when multi-factor login is on for the MG account.
 
 
+## v0.7.0
+
+ZS EV battery and charging readings now work on cars that send the longer charging message.
+New Charging Status Time sensor shows how old the charging data is.
+Uses mg-ismart-india-client 1.4.1.
+Thanks to Aman Joshi (@amanzoshee).
+
 ## v0.5.0
 
 Heated seats no longer switch the other seat off, and each select shows the car's own level.
