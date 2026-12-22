@@ -145,9 +145,6 @@ def _reauth(monkeypatch, entries, target, vehicles, password):
             flow=types.SimpleNamespace(async_progress_by_handler=lambda *a, **k: []),
         ),
     )
-    monkeypatch.setattr(
-        config_entries.persistent_notification, "async_dismiss", lambda *a, **k: None
-    )
     # HA >= 2025.1 adds the entry title to reauth forms through its own lookup, which the
     # fake hass does not provide; use the base form builder (2024.8 has no such wrapper).
     monkeypatch.setattr(
@@ -239,9 +236,6 @@ def test_same_password_after_a_provider_limit_reloads_each_entry_once(monkeypatc
 
 def test_reauth_for_a_deleted_entry_aborts_without_signing_in(monkeypatch):
     monkeypatch.setattr(config_flow, "MgIndiaClient", lambda *a: pytest.fail("signed in"))
-    monkeypatch.setattr(
-        config_entries.persistent_notification, "async_dismiss", lambda *a, **k: None
-    )
     flow = config_flow.MgIndiaConfigFlow()
     flow.hass = types.SimpleNamespace(
         config_entries=types.SimpleNamespace(
