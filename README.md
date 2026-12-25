@@ -30,6 +30,8 @@ Polling is adaptive and set under Configure: every 30 minutes while parked (5 to
 
 If you add several cars from the same MG account, they share one login and take turns, so they no longer log each other out.
 
+To switch an existing vehicle to a different MG account, use the entry's **Reconfigure** action (Settings → Devices & services → MG iSMART India). Enter the new account's phone number and password. The car must be shared with that account first. The integration keeps the existing vehicle, entity IDs and polling settings. Switching accounts clears the saved control PIN and disables remote controls; turn them on under Configure if you want them. Changing only the password updates all entries for that account. If joining an account already configured in Home Assistant, use its configured password, or re-authenticate that account first.
+
 AC on/off goes through MG's servers, so it only works if your MG account has the paid remote AC subscription where MG requires one.
 
 This project is not affiliated with MG, SAIC, or JSW MG Motor India.

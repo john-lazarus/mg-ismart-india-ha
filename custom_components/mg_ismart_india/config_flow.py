@@ -142,6 +142,113 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             ),
         )
 
+    def _show_reconfigure_form(self, phone: str, errors=None):
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_PHONE, default=phone): str,
+                    vol.Required(CONF_PASSWORD): TextSelector(
+                        TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                    ),
+                }
+            ),
+            errors=errors or {},
+        )
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None):
+        """Change the account of this vehicle without replacing its config entry."""
+        entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
+        if entry is None:
+            return self.async_abort(reason="reconfigure_entry_missing")
+        old_phone = normalize_phone(entry.data[CONF_PHONE])
+        if user_input is None:
+            return self._show_reconfigure_form(old_phone)
+        phone = user_input[CONF_PHONE].strip()
+        password = user_input[CONF_PASSWORD]
+        if len(phone) != 10 or not phone.isascii() or not phone.isdecimal():
+            return self._show_reconfigure_form(phone, {CONF_PHONE: "invalid_phone"})
+        if not password:
+            return self._show_reconfigure_form(phone, {"base": "invalid_auth"})
+        switching = phone != old_phone
+        if switching and self._account_password_conflicts(phone, password):
+            return self._show_reconfigure_form(phone, {"base": "account_password_conflict"})
+
+        # Preserve the entry's selected server, including an options override.
+        server = {**entry.data, **entry.options}.get(CONF_SERVER, "auto")
+        original = (entry.data[CONF_PHONE], entry.data[CONF_PASSWORD], entry.data[CONF_VIN])
+        try:
+            account = self.hass.data.get(DOMAIN, {}).get("accounts", {}).get(phone)
+            # An already running destination account has one permitted session.
+            # Reuse it under the per-vehicle lock if the supplied password agrees.
+            # For a new account or password update, use a fresh client as in reauth.
+            if switching and account:
+                client = account["client"]
+            else:
+                client = MgIndiaClient(async_get_clientsession(self.hass), phone, password)
+            async with client.for_vehicle(None, server=server):
+                vehicles = await client.vehicles()
+        except MgIndiaMfaRequired:
+            return self._show_reconfigure_form(phone, {"base": "mfa_enabled"})
+        except MgIndiaLoginRejected:
+            return self._show_reconfigure_form(phone, {"base": "invalid_auth"})
+        except Exception:
+            return self._show_reconfigure_form(phone, {"base": "cannot_connect"})
+
+        # The entry or credentials may have changed while the request awaited MG.
+        current = self.hass.config_entries.async_get_entry(entry.entry_id)
+        if current is None:
+            return self.async_abort(reason="reconfigure_entry_missing")
+        if (
+            (current.data[CONF_PHONE], current.data[CONF_PASSWORD], current.data[CONF_VIN])
+            != original
+            or {**current.data, **current.options}.get(CONF_SERVER, "auto") != server
+        ):
+            return self.async_abort(reason="reconfigure_entry_changed")
+        if current.data[CONF_VIN] not in {v.vin for v in vehicles}:
+            return self._show_reconfigure_form(phone, {"base": "wrong_vehicle"})
+        if switching and self._account_password_conflicts(phone, password):
+            return self._show_reconfigure_form(phone, {"base": "account_password_conflict"})
+        if switching:
+            self._apply_new_account(current, phone, password)
+        else:
+            # Passwords belong to accounts, not individual cars.
+            self._apply_new_password(old_phone, password)
+        return self.async_abort(reason="reconfigure_successful")
+
+    def _account_password_conflicts(self, phone: str, password: str) -> bool:
+        """Never silently change the password of the account the car is joining."""
+        account = self.hass.data.get(DOMAIN, {}).get("accounts", {}).get(phone)
+        if account is not None and account["client"].password != password:
+            return True
+        return any(
+            normalize_phone(e.data[CONF_PHONE]) == phone
+            and e.data[CONF_PASSWORD] != password
+            for e in self.hass.config_entries.async_entries(DOMAIN)
+        )
+
+    def _apply_new_account(self, entry, phone: str, password: str) -> None:
+        """Move this car only. Remote controls must be explicitly enabled again."""
+        data = {
+            **entry.data,
+            CONF_PHONE: phone,
+            CONF_PASSWORD: password,
+            CONF_ALLOW_CONTROLS: False,
+        }
+        options = dict(entry.options)
+        # Both data and options can contain a PIN or a control permission.
+        data.pop(CONF_PIN_HASH, None)
+        options.pop(CONF_PIN_HASH, None)
+        if CONF_ALLOW_CONTROLS in options:
+            options[CONF_ALLOW_CONTROLS] = False
+        self.hass.data.get(DOMAIN, {}).get("kept", {}).pop(entry.entry_id, None)
+        changed = self.hass.config_entries.async_update_entry(
+            entry, data=data, options=options
+        )
+        # As in reauth, a loaded entry already has an update listener.
+        if not entry.disabled_by and not (changed and entry.state is ConfigEntryState.LOADED):
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+
     async def async_step_reauth(self, entry_data):
         return await self.async_step_reauth_confirm()
 
