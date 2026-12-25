@@ -194,11 +194,8 @@ class MgIndiaOptionsFlow(config_entries.OptionsFlow):
                 return self.async_create_entry(title="", data=options)
             except MgIndiaApiError:
                 errors["pin"] = "invalid_pin"
-        has_pin = bool(
-            self.config_entry.options.get(CONF_PIN_HASH)
-            or self.config_entry.data.get(CONF_PIN_HASH)
-        )
         opts = {**self.config_entry.data, **self.config_entry.options}
+        has_pin = bool(opts.get(CONF_PIN_HASH))
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(

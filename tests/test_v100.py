@@ -254,3 +254,18 @@ def test_saved_reading_is_not_used_after_a_command_until_a_live_one():
         assert (await coordinator._async_update_data()).status.is_saved
 
     asyncio.run(run())
+
+
+def test_a_pin_cleared_in_the_options_does_not_count(monkeypatch):
+    entry = types.SimpleNamespace(
+        entry_id="a", data={"pin_hash": "hash"}, options={"pin_hash": ""}
+    )
+    monkeypatch.setattr(
+        config_flow.MgIndiaOptionsFlow, "config_entry", property(lambda self: entry)
+    )
+    form = asyncio.run(config_flow.MgIndiaOptionsFlow().async_step_init())
+    assert form["data_schema"]({})["allow_controls"] is False
+    assert form["description_placeholders"] == {"pin_status": "not configured"}
+    hass = types.SimpleNamespace(data={})
+    diag = asyncio.run(async_get_config_entry_diagnostics(hass, entry))
+    assert diag["control_pin_configured"] is False
