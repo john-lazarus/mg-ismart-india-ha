@@ -231,3 +231,26 @@ def test_unanswered_car_with_no_earlier_reading():
         assert info.value.__cause__ is unreachable
 
     asyncio.run(run())
+
+
+def test_saved_reading_is_not_used_after_a_command_until_a_live_one():
+    async def run():
+        asleep = MgIndiaVehicleUnreachable("asleep")
+        saved = Status(locked=True, is_saved=True)
+        coordinator = _coordinator(
+            [Status(locked=True), asleep, Status(locked=False), asleep], saved
+        )
+        coordinator.async_update_listeners = lambda: None
+
+        async def done():
+            pass
+
+        coordinator.async_request_refresh = done
+        await coordinator._async_update_data()
+        await coordinator.async_run_command("Unlock doors", done)
+        with pytest.raises(UpdateFailed):
+            await coordinator._async_update_data()
+        await coordinator._async_update_data()
+        assert (await coordinator._async_update_data()).status.is_saved
+
+    asyncio.run(run())

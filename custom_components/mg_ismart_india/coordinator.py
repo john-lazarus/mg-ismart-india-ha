@@ -82,6 +82,7 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
         self.parked_min = parked_min
         self.active_min = active_min
         self.last_update: datetime | None = None
+        self._last_command: datetime | None = None
         self._command_lock = asyncio.Lock()
         self.command_in_progress = False
         self.command_name: str | None = None
@@ -136,6 +137,11 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
         vehicle = c.vehicle
         if not vehicle or vehicle.vin != c.vin:
             raise unreachable
+        # MG's saved state can predate a command, so it waits for a live reading.
+        if self._last_command and (
+            self.last_update is None or self.last_update < self._last_command
+        ):
+            raise unreachable
         try:
             status = await c.saved_status()
         except MgIndiaLoginRejected:
@@ -163,6 +169,8 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
             self.async_update_listeners()
             try:
                 async with self.client.for_vehicle(self.vin, self.pin_hash):
+                    # Set before sending: a command that fails may still reach the car.
+                    self._last_command = datetime.now(UTC)
                     result = await operation()
                 self.last_command_status = "refreshing"
                 self.async_update_listeners()
