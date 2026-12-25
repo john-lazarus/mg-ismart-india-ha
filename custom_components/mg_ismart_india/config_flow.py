@@ -259,10 +259,10 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="reauth_entry_missing")
         if user_input is not None:
             password = user_input[CONF_PASSWORD]
+            # Read once: Reconfigure can move the entry to another account while MG answers.
+            phone = entry.data[CONF_PHONE]
             # A fresh client, so a refusal latched on the shared one cannot block the user's own sign-in.
-            client = MgIndiaClient(
-                async_get_clientsession(self.hass), entry.data[CONF_PHONE], password
-            )
+            client = MgIndiaClient(async_get_clientsession(self.hass), phone, password)
             server = {**entry.data, **entry.options}.get(CONF_SERVER, "auto")
             try:
                 # No VIN bound, so a car missing from the list reads as the wrong account.
@@ -277,7 +277,7 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             else:
                 if entry.data[CONF_VIN] not in {v.vin for v in vehicles}:
                     return self.async_abort(reason="wrong_vehicle")
-                self._apply_new_password(entry.data[CONF_PHONE], password)
+                self._apply_new_password(phone, password)
                 return self.async_abort(reason="reauth_successful")
         return self.async_show_form(
             step_id="reauth_confirm",
