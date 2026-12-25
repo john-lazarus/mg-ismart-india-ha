@@ -56,14 +56,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # share one client; for_vehicle() makes them take turns on it.
     phone = normalize_phone(data[CONF_PHONE])
     accounts = hass.data.setdefault(DOMAIN, {}).setdefault("accounts", {})
+    server = data.get(CONF_SERVER, "auto")
+    # The client this entry last used, and the server setting it used it with.
+    kept = hass.data[DOMAIN].setdefault("kept", {})
+    client, kept_server = kept.pop(entry.entry_id, (None, server))
     account = accounts.get(phone)
     if account is None:
-        account = accounts[phone] = {
-            "client": MgIndiaClient(
+        # After a change of the setting the same client goes on, so that a login
+        # MG refused is not sent again. Otherwise a new one, as before.
+        if kept_server == server:
+            client = MgIndiaClient(
                 async_get_clientsession(hass), phone, data[CONF_PASSWORD]
-            ),
-            "entries": set(),
-        }
+            )
+        account = accounts[phone] = {"client": client, "entries": set()}
     elif account["client"].password != data[CONF_PASSWORD]:
         _LOGGER.warning(
             "Entries for the same MG account have different passwords; using the newest"
@@ -77,12 +82,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         data.get(CONF_SCAN_INTERVAL_PARKED, DEFAULT_SCAN_INTERVAL_PARKED),
         data.get(CONF_SCAN_INTERVAL_ACTIVE, DEFAULT_SCAN_INTERVAL_ACTIVE),
         allow_controls=data[CONF_ALLOW_CONTROLS],
-        server=data.get(CONF_SERVER, "auto"),
+        server=server,
+    )
+    coordinator.server_setting = lambda: {**entry.data, **entry.options}.get(
+        CONF_SERVER, "auto"
     )
     account["entries"].add(entry.entry_id)
     try:
         await coordinator.async_config_entry_first_refresh()
     except BaseException as err:
+        kept[entry.entry_id] = (account["client"], server)
         account["entries"].discard(entry.entry_id)
         if not account["entries"]:
             accounts.pop(phone, None)
@@ -126,7 +135,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _cancel_retry(hass, entry.entry_id)
     ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if ok:
-        phone = hass.data[DOMAIN].pop(entry.entry_id)["account"]
+        runtime = hass.data[DOMAIN].pop(entry.entry_id)
+        phone = runtime["account"]
+        hass.data[DOMAIN].setdefault("kept", {})[entry.entry_id] = (
+            runtime["client"],
+            runtime["coordinator"].server,
+        )
         accounts = hass.data[DOMAIN]["accounts"]
         accounts[phone]["entries"].discard(entry.entry_id)
         if not accounts[phone]["entries"]:
@@ -136,6 +150,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     _cancel_retry(hass, entry.entry_id)
+    hass.data.get(DOMAIN, {}).get("kept", {}).pop(entry.entry_id, None)
 
 
 async def async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None:

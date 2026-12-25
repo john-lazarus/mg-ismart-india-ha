@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from aiohttp import ClientConnectionError
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from mg_ismart_india_client import (
     Capabilities,
@@ -18,6 +18,7 @@ from mg_ismart_india_client import (
     Snapshot,
     Status,
     Vehicle,
+    newserver,
 )
 from mg_ismart_india_client import client as client_module
 
@@ -322,3 +323,194 @@ def test_labels_come_from_the_translations():
     for step in (text["config"]["step"]["user"], text["options"]["step"]["init"]):
         assert step["data"]["server"] == "MG server"
         assert step["data_description"]["server"]
+
+
+def _servers(monkeypatch, refusal=None):
+    """Count requests per server. The older one is offline, as is the newer one
+    unless it is given a login refusal to answer with."""
+    count = {"new": 0, "old": 0}
+
+    async def newer(session, method, path, *a, **k):
+        count["new"] += 1
+        if refusal:
+            return newserver.Reply(500, refusal)
+        raise newserver.UseOldServer("offline")  # what a network failure raises
+
+    class Older:
+        def _fail(self, *a, **k):
+            count["old"] += 1
+            raise ClientConnectionError("offline")
+
+        request = post = get = _fail
+
+    async def ok(*a):
+        return True
+
+    async def nothing(self):
+        pass
+
+    monkeypatch.setattr(newserver, "call", newer)
+    monkeypatch.setattr(client_module, "STATUS_DELAY", 0)
+    monkeypatch.setattr(mod, "async_get_clientsession", lambda hass: Older())
+    monkeypatch.setattr(MgIndiaCoordinator, "async_config_entry_first_refresh", nothing)
+    monkeypatch.setattr(MgIndiaCoordinator, "async_request_refresh", nothing)
+    monkeypatch.setattr(MgIndiaCoordinator, "async_update_listeners", lambda self: None)
+    hass = types.SimpleNamespace(
+        data={},
+        config_entries=types.SimpleNamespace(
+            async_forward_entry_setups=ok, async_unload_platforms=ok
+        ),
+    )
+    return count, hass
+
+
+@pytest.mark.parametrize("kind", ["command", "poll"])
+@pytest.mark.parametrize(
+    ("start", "chosen", "reloads_first"),
+    [
+        ("auto", "new", 0),
+        ("new", "old", 0),
+        ("old", "new", 0),
+        ("auto", "old", 1),  # an earlier reload that kept the setting
+    ],
+)
+def test_nothing_waiting_is_sent_after_the_setting_changes(
+    monkeypatch, kind, start, chosen, reloads_first
+):
+    count, hass = _servers(monkeypatch)
+    a = _entry("a", "VIN_A", password="password", pin_hash="0" * 32, server=start)
+
+    async def run():
+        await mod.async_setup_entry(hass, a)
+        coordinator = hass.data["mg_ismart_india"]["a"]["coordinator"]
+        client = coordinator.client
+        async with client.for_vehicle("VIN_B"):  # the other car is being read
+            task = asyncio.create_task(
+                coordinator.async_run_command(
+                    "Unlock doors", lambda: client.control_door_lock(False)
+                )
+                if kind == "command"
+                else coordinator._async_update_data()
+            )
+            await asyncio.sleep(0)
+            for _ in range(reloads_first):
+                await mod.async_unload_entry(hass, a)
+                await mod.async_setup_entry(hass, a)
+            a.options = {"server": chosen}
+            await mod.async_unload_entry(hass, a)
+            await mod.async_setup_entry(hass, a)
+        with pytest.raises(HomeAssistantError, match="setting changed"):
+            await task
+
+    asyncio.run(run())
+    assert count == {"new": 0, "old": 0}
+
+
+@pytest.mark.parametrize("server", CHOICES)
+def test_a_waiting_command_is_sent_when_the_setting_is_unchanged(monkeypatch, server):
+    count, hass = _servers(monkeypatch)
+    a = _entry("a", "VIN_A", password="password", pin_hash="0" * 32, server=server)
+
+    async def run():
+        await mod.async_setup_entry(hass, a)
+        coordinator = hass.data["mg_ismart_india"]["a"]["coordinator"]
+        client = coordinator.client
+        async with client.for_vehicle("VIN_B"):
+            task = asyncio.create_task(
+                coordinator.async_run_command(
+                    "Unlock doors", lambda: client.control_door_lock(False)
+                )
+            )
+            await asyncio.sleep(0)
+            await mod.async_unload_entry(hass, a)
+            await mod.async_setup_entry(hass, a)
+        with pytest.raises(Exception) as info:  # both servers are offline
+            await task
+        assert "setting changed" not in str(info.value)
+
+    asyncio.run(run())
+    assert (count["new"] > 0, count["old"] > 0) == (server != "old", server != "new")
+
+
+async def _set_up(hass, entry, loaded):
+    """Set up an entry on a newer server that refuses the login."""
+
+    async def first(self):
+        if not loaded:
+            await self._async_update_data()
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(MgIndiaCoordinator, "async_config_entry_first_refresh", first)
+        if not loaded:
+            with pytest.raises(ConfigEntryAuthFailed):
+                await mod.async_setup_entry(hass, entry)
+            return
+        await mod.async_setup_entry(hass, entry)
+    with pytest.raises(ConfigEntryAuthFailed):
+        await hass.data["mg_ismart_india"]["a"]["coordinator"]._async_update_data()
+
+
+async def _set_up_again(hass, entry, loaded):
+    if loaded:
+        await mod.async_unload_entry(hass, entry)
+    await mod.async_setup_entry(hass, entry)
+    coordinator = hass.data["mg_ismart_india"]["a"]["coordinator"]
+    with pytest.raises((ConfigEntryAuthFailed, UpdateFailed)):
+        await coordinator._async_update_data()
+
+
+@pytest.mark.parametrize("loaded", [True, False])
+@pytest.mark.parametrize("message", ["Something new", "Incorrect password"])
+def test_a_refused_login_is_not_sent_again_after_a_change(monkeypatch, message, loaded):
+    count, hass = _servers(monkeypatch, refusal=message)
+    a = _entry("a", "VIN_A", password="password", server="new")
+
+    async def run():
+        await _set_up(hass, a, loaded)
+        assert count == {"new": 1, "old": 0}
+        a.options = {"server": "auto"}
+        await _set_up_again(hass, a, loaded)
+
+    asyncio.run(run())
+    assert count["new"] == 1
+    # An unrecognised reason leaves the decision to the older server.
+    assert (count["old"] > 0) == (message == "Something new")
+
+
+@pytest.mark.parametrize("loaded", [True, False])
+@pytest.mark.parametrize("then", ["reload", "reauth", "removed"])
+def test_an_unchanged_setting_starts_over_as_before(monkeypatch, then, loaded):
+    count, hass = _servers(monkeypatch, refusal="Incorrect password")
+    a = _entry("a", "VIN_A", password="password", server="auto")
+    a.state, a.disabled_by = ConfigEntryState.SETUP_ERROR, None
+
+    async def run():
+        await _set_up(hass, a, loaded)
+        if then == "reauth":
+            if loaded:
+                await mod.async_unload_entry(hass, a)
+            flow = config_flow.MgIndiaConfigFlow()
+            flow.hass = types.SimpleNamespace(
+                data=hass.data,
+                config_entries=types.SimpleNamespace(
+                    async_entries=lambda domain: [a],
+                    async_update_entry=lambda e, data: False,
+                    async_schedule_reload=lambda eid: None,
+                ),
+            )
+            # The setting changes too, and still the confirmed password is tried.
+            flow._apply_new_password(PHONE, "password")
+            a.options = {"server": "new"}
+            await _set_up_again(hass, a, False)
+        elif then == "removed":
+            if loaded:
+                await mod.async_unload_entry(hass, a)
+            await mod.async_remove_entry(hass, a)
+            assert hass.data["mg_ismart_india"]["kept"] == {}
+            a.options = {"server": "new"}
+            await _set_up_again(hass, a, False)
+        else:
+            await _set_up_again(hass, a, loaded)
+
+    asyncio.run(run())
+    assert count == {"new": 2, "old": 0}

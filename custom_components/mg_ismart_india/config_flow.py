@@ -194,6 +194,8 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         for e in self.hass.config_entries.async_entries(DOMAIN):
             if normalize_phone(e.data[CONF_PHONE]) != phone:
                 continue
+            # The user confirmed the password, so no earlier refusal carries over.
+            self.hass.data.get(DOMAIN, {}).get("kept", {}).pop(e.entry_id, None)
             changed = self.hass.config_entries.async_update_entry(
                 e, data={**e.data, CONF_PASSWORD: password}
             )

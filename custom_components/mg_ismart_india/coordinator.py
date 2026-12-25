@@ -30,6 +30,7 @@ from .const import DOMAIN
 _LOGGER = logging.getLogger(__name__)
 _T = TypeVar("_T")
 
+SERVER_CHANGED = "The MG server setting changed, so nothing was sent. Try again."
 PIN_REQUIRED = (
     "MG's newer server couldn't do this. "
     "Add your PIN under Configure to use the older one."
@@ -81,6 +82,8 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
         self.pin_hash = pin_hash
         self.allow_controls = allow_controls
         self.server = server
+        # What the entry says now; setup replaces this.
+        self.server_setting: Callable[[], str] = lambda: server
         self._live_status: Status | None = None
         self.parked_min = parked_min
         self.active_min = active_min
@@ -97,6 +100,9 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
             async with self.client.for_vehicle(
                 self.vin, self.pin_hash, server=self.server
             ) as c:
+                # The setting may have changed while this waited for the client.
+                if self.server_setting() != self.server:
+                    raise UpdateFailed(SERVER_CHANGED)
                 try:
                     snap = await self._fetch(c)
                 except MgIndiaVehicleUnreachable as err:
@@ -176,6 +182,8 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
                 async with self.client.for_vehicle(
                     self.vin, self.pin_hash, server=self.server
                 ):
+                    if self.server_setting() != self.server:
+                        raise HomeAssistantError(SERVER_CHANGED)
                     # Set before sending: a command that fails may still reach the car.
                     self._last_command = datetime.now(UTC)
                     result = await operation()
