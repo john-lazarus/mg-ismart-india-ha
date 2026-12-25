@@ -7,7 +7,7 @@ India-only by design: it uses the MG India servers directly instead of carrying 
 Don't run this and the MG SAIC integration (townsmcp/mg-saic-ha) on the same MG India account at the same time: they keep logging each other out and double the polling.
 
 - **Use a secondary account.** MG India allows one login per account, so share your car with a second MG account and use that one here. Your phone app then stays signed in.
-- **Remote controls.** Turn on "Allow remote controls" under Configure to use AC, lock, windows and the rest. Adding your PIN is optional, but recommended while MG is still moving cars between servers.
+- **Remote controls.** Turn on "Allow remote controls" under Configure to use AC, lock and Find My Car. Adding your PIN is optional, but recommended while MG is still moving cars between servers.
 - **AC starts the engine on petrol cars.** Never use it in a closed garage.
 - **MG India seems to be midway through moving to a newer server.** This version tries the new one first and falls back to the old one.
 
