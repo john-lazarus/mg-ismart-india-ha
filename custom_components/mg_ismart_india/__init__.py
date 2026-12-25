@@ -15,6 +15,7 @@ from .const import (
     CONF_PIN_HASH,
     CONF_SCAN_INTERVAL_ACTIVE,
     CONF_SCAN_INTERVAL_PARKED,
+    CONF_SERVER,
     CONF_VIN,
     DEFAULT_SCAN_INTERVAL_ACTIVE,
     DEFAULT_SCAN_INTERVAL_PARKED,
@@ -76,6 +77,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         data.get(CONF_SCAN_INTERVAL_PARKED, DEFAULT_SCAN_INTERVAL_PARKED),
         data.get(CONF_SCAN_INTERVAL_ACTIVE, DEFAULT_SCAN_INTERVAL_ACTIVE),
         allow_controls=data[CONF_ALLOW_CONTROLS],
+        server=data.get(CONF_SERVER, "auto"),
     )
     account["entries"].add(entry.entry_id)
     try:

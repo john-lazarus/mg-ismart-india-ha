@@ -1,5 +1,6 @@
 from __future__ import annotations
 from homeassistant.const import EntityCategory
+from homeassistant.helpers import entity_registry as er
 from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
     BinarySensorDeviceClass,
@@ -21,7 +22,6 @@ BINS = [
     ("sunroof_open", "Sunroof", BinarySensorDeviceClass.OPENING),
     ("climate_running", "Climate Running", BinarySensorDeviceClass.RUNNING),
     ("can_bus_active", "CAN Bus Active", BinarySensorDeviceClass.RUNNING),
-    ("handbrake", "Handbrake", None),
     ("side_lights", "Side Lights", BinarySensorDeviceClass.LIGHT, "side_lights_on"),
     ("dipped_beam", "Dipped Beam", BinarySensorDeviceClass.LIGHT, "dipped_beam_on"),
     ("main_beam", "Main Beam", BinarySensorDeviceClass.LIGHT, "main_beam_on"),
@@ -37,6 +37,12 @@ CHARGE_BINS = [
 async def async_setup_entry(hass, entry, async_add_entities):
     c = hass.data[DOMAIN][entry.entry_id]["coordinator"]
     ev = c.data.vehicle.is_electric
+    # The Handbrake sensor was removed in 1.1.0; drop what it left behind.
+    registry = er.async_get(hass)
+    if entity_id := registry.async_get_entity_id(
+        "binary_sensor", DOMAIN, f"{DOMAIN}_{c.data.vehicle.vin}_handbrake"
+    ):
+        registry.async_remove(entity_id)
     async_add_entities(
         [MgIndiaBinary(c, *b) for b in BINS]
         + [MgChargeBinary(c, *b) for b in CHARGE_BINS if ev]

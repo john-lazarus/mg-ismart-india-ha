@@ -5,6 +5,9 @@ from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -24,11 +27,19 @@ from .const import (
     CONF_PIN_HASH,
     CONF_SCAN_INTERVAL_ACTIVE,
     CONF_SCAN_INTERVAL_PARKED,
+    CONF_SERVER,
     CONF_VEHICLE_NAME,
     CONF_VIN,
     DEFAULT_SCAN_INTERVAL_ACTIVE,
     DEFAULT_SCAN_INTERVAL_PARKED,
     DOMAIN,
+    SERVERS,
+)
+
+SERVER_SELECTOR = SelectSelector(
+    SelectSelectorConfig(
+        options=SERVERS, translation_key=CONF_SERVER, mode=SelectSelectorMode.DROPDOWN
+    )
 )
 
 
@@ -39,6 +50,7 @@ def options_from_user_input(user_input: dict[str, Any]) -> dict[str, Any]:
             CONF_ALLOW_CONTROLS,
             CONF_SCAN_INTERVAL_PARKED,
             CONF_SCAN_INTERVAL_ACTIVE,
+            CONF_SERVER,
         )
         if k in user_input
     }
@@ -67,6 +79,7 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_PHONE: user_input[CONF_PHONE],
                 CONF_PASSWORD: user_input[CONF_PASSWORD],
                 CONF_ALLOW_CONTROLS: user_input.get(CONF_ALLOW_CONTROLS, False),
+                CONF_SERVER: user_input.get(CONF_SERVER, "auto"),
             }
             pin = (user_input.get("pin") or "").strip()
             if pin:
@@ -80,6 +93,7 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     async_get_clientsession(self.hass),
                     user_input[CONF_PHONE],
                     user_input[CONF_PASSWORD],
+                    server=base[CONF_SERVER],
                 )
                 vehicles = await client.vehicles()
                 if not vehicles:
@@ -103,6 +117,7 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required(CONF_PASSWORD): str,
                 vol.Optional(CONF_ALLOW_CONTROLS, default=False): bool,
                 vol.Optional("pin"): str,
+                vol.Optional(CONF_SERVER, default="auto"): SERVER_SELECTOR,
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
@@ -141,8 +156,11 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             client = MgIndiaClient(
                 async_get_clientsession(self.hass), entry.data[CONF_PHONE], password
             )
+            server = {**entry.data, **entry.options}.get(CONF_SERVER, "auto")
             try:
-                vehicles = await client.vehicles()
+                # No VIN bound, so a car missing from the list reads as the wrong account.
+                async with client.for_vehicle(None, server=server):
+                    vehicles = await client.vehicles()
             except MgIndiaMfaRequired:
                 errors["base"] = "mfa_enabled"
             except MgIndiaLoginRejected:
@@ -185,12 +203,23 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class MgIndiaOptionsFlow(config_entries.OptionsFlow):
+    def _reload_failed_entry(self, options: dict[str, Any]) -> None:
+        """An entry that failed to set up has no update listener to apply a new server."""
+        entry = self.config_entry
+        old = {**entry.data, **entry.options}.get(CONF_SERVER, "auto")
+        if entry.state is ConfigEntryState.LOADED or options.get(CONF_SERVER, old) == old:
+            return
+        # Saved first, so that the reload reads the new choice.
+        self.hass.config_entries.async_update_entry(entry, options=options)
+        self.hass.config_entries.async_schedule_reload(entry.entry_id)
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None):
         errors = {}
         if user_input is not None:
             try:
                 options = {**self.config_entry.options}
                 options.update(options_from_user_input(user_input))
+                self._reload_failed_entry(options)
                 return self.async_create_entry(title="", data=options)
             except MgIndiaApiError:
                 errors["pin"] = "invalid_pin"
@@ -207,6 +236,9 @@ class MgIndiaOptionsFlow(config_entries.OptionsFlow):
                     ): bool,
                     vol.Optional("pin"): str,
                     vol.Optional("clear_pin", default=False): bool,
+                    vol.Optional(
+                        CONF_SERVER, default=opts.get(CONF_SERVER, "auto")
+                    ): SERVER_SELECTOR,
                     vol.Optional(
                         CONF_SCAN_INTERVAL_PARKED,
                         default=opts.get(

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import types
 from unittest.mock import AsyncMock
@@ -121,6 +122,11 @@ def _reauth(monkeypatch, entries, target, vehicles, password):
     class FakeClient:
         def __init__(self, session, phone, pw):
             logins.append((phone, pw))
+
+        @contextlib.asynccontextmanager
+        async def for_vehicle(self, vin, pin_hash=None, *, server=None):
+            assert (vin, server) == (None, "auto")
+            yield self
 
         async def vehicles(self):
             if isinstance(vehicles, Exception):

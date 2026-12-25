@@ -8,7 +8,11 @@
           "phone": "10 digit Indian mobile number",
           "password": "MG iSMART password",
           "allow_controls": "Allow remote controls",
-          "pin": "Vehicle control PIN (optional)"
+          "pin": "Vehicle control PIN (optional)",
+          "server": "MG server"
+        },
+        "data_description": {
+          "server": "Leave this on Automatic unless a reading is wrong or login fails."
         }
       },
       "vehicle": {
@@ -36,6 +40,15 @@
       "reauth_entry_missing": "The integration entry no longer exists."
     }
   },
+  "selector": {
+    "server": {
+      "options": {
+        "auto": "Automatic (recommended)",
+        "new": "Newer server only",
+        "old": "Older server only"
+      }
+    }
+  },
   "options": {
     "step": {
       "init": {
@@ -46,7 +59,11 @@
           "pin": "Vehicle control PIN",
           "clear_pin": "Clear saved vehicle control PIN",
           "scan_interval_parked": "Poll interval when parked (minutes, 5-1440)",
-          "scan_interval_active": "Poll interval when charging, climate on or car active (minutes, 1-60)"
+          "scan_interval_active": "Poll interval when charging, climate on or car active (minutes, 1-60)",
+          "server": "MG server"
+        },
+        "data_description": {
+          "server": "Leave this on Automatic unless a reading is wrong or login fails."
         }
       }
     },

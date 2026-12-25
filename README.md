@@ -9,7 +9,7 @@ Don't run this and the MG SAIC integration (townsmcp/mg-saic-ha) on the same MG 
 - **Use a secondary account.** MG India allows one login per account, so share your car with a second MG account and use that one here. Your phone app then stays signed in.
 - **Remote controls.** Turn on "Allow remote controls" under Configure to use AC, lock and Find My Car. Adding your PIN is optional, but recommended while MG is still moving cars between servers.
 - **AC starts the engine on petrol cars.** Never use it in a closed garage.
-- **MG India seems to be midway through moving to a newer server.** This version tries the new one first and falls back to the old one.
+- **MG India seems to be midway through moving to a newer server.** This version tries the new one first and falls back to the old one. To use only one of them, change "MG server" under Configure.
 
 Multi-factor login (the SMS code) isn't supported yet: switch it off in the MG app's security settings first.
 
@@ -33,6 +33,13 @@ If you add several cars from the same MG account, they share one login and take 
 AC on/off goes through MG's servers, so it only works if your MG account has the paid remote AC subscription where MG requires one.
 
 This project is not affiliated with MG, SAIC, or JSW MG Motor India.
+
+
+## v1.1.0
+
+- New "MG server" setting, at setup and under Configure: Automatic, newer server only or older server only. Leave it on Automatic unless a reading is wrong or login fails.
+- The diagnostics file shows which server the last reading came from.
+- Removed the Handbrake sensor. MG's value flips on and off while the car is parked.
 
 
 ## v1.0.0

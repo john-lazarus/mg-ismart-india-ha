@@ -2,7 +2,14 @@ from __future__ import annotations
 from dataclasses import asdict, is_dataclass
 import math
 
-from .const import CONF_PASSWORD, CONF_PHONE, CONF_PIN_HASH, CONF_VIN, DOMAIN
+from .const import (
+    CONF_PASSWORD,
+    CONF_PHONE,
+    CONF_PIN_HASH,
+    CONF_SERVER,
+    CONF_VIN,
+    DOMAIN,
+)
 
 _CORNERS = ("front_left", "front_right", "rear_left", "rear_right")
 _CHARGE_KEYS = ("soc", "charging_voltage", "charging_current", "battery_energy_kwh")
@@ -59,11 +66,12 @@ async def async_get_config_entry_diagnostics(hass, entry):
     runtime = hass.data.get(DOMAIN, {}).get(entry.entry_id, {})
     snap = getattr(runtime.get("coordinator"), "data", None)
     vehicle = getattr(snap, "vehicle", None) if snap else None
+    settings = {**entry.data, **getattr(entry, "options", {})}
     return {
         "entry": data,
-        "control_pin_configured": bool(
-            {**entry.data, **getattr(entry, "options", {})}.get(CONF_PIN_HASH)
-        ),
+        "control_pin_configured": bool(settings.get(CONF_PIN_HASH)),
+        "server": settings.get(CONF_SERVER, "auto"),
+        "last_reading_server": snap.status.server if snap else None,
         "showing_saved_reading": bool(snap and snap.status.is_saved),
         "snapshot": {
             "vehicle": {

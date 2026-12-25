@@ -96,7 +96,7 @@ def test_the_later_choice_is_kept(monkeypatch, data, options, allowed):
 )
 def test_new_setup_leaves_controls_off_until_ticked(monkeypatch, extra, allowed):
     class FakeClient:
-        def __init__(self, *a):
+        def __init__(self, *a, **k):
             pass
 
         async def vehicles(self):

@@ -34,6 +34,7 @@ PIN_REQUIRED = (
     "MG's newer server couldn't do this. "
     "Add your PIN under Configure to use the older one."
 )
+PIN_REQUIRED_OLD = "MG's older server needs your PIN. Add it under Configure."
 
 
 def _fill_saved(saved: Status, live: Status | None, electric: bool) -> Status:
@@ -67,6 +68,7 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
         parked_min: int,
         active_min: int,
         allow_controls: bool = False,
+        server: str = "auto",
     ):
         super().__init__(
             hass,
@@ -78,6 +80,7 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
         self.vin = vin
         self.pin_hash = pin_hash
         self.allow_controls = allow_controls
+        self.server = server
         self._live_status: Status | None = None
         self.parked_min = parked_min
         self.active_min = active_min
@@ -91,7 +94,9 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
 
     async def _async_update_data(self):
         try:
-            async with self.client.for_vehicle(self.vin, self.pin_hash) as c:
+            async with self.client.for_vehicle(
+                self.vin, self.pin_hash, server=self.server
+            ) as c:
                 try:
                     snap = await self._fetch(c)
                 except MgIndiaVehicleUnreachable as err:
@@ -168,7 +173,9 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
             self.last_command_error = None
             self.async_update_listeners()
             try:
-                async with self.client.for_vehicle(self.vin, self.pin_hash):
+                async with self.client.for_vehicle(
+                    self.vin, self.pin_hash, server=self.server
+                ):
                     # Set before sending: a command that fails may still reach the car.
                     self._last_command = datetime.now(UTC)
                     result = await operation()
@@ -181,7 +188,7 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
                 self.last_command_status = "failed"
                 message = None
                 if isinstance(err, MgIndiaPinRequired):
-                    message = PIN_REQUIRED
+                    message = PIN_REQUIRED_OLD if self.server == "old" else PIN_REQUIRED
                 elif isinstance(err, MgIndiaCommandRefused):
                     message = err.reason or str(err)
                 self.last_command_error = message or str(err)
