@@ -37,6 +37,13 @@ AC on/off goes through MG's servers, so it only works if your MG account has the
 This project is not affiliated with MG, SAIC, or JSW MG Motor India.
 
 
+## v1.1.2b2 (beta)
+
+- Keeps the last good battery level and range when a parked car sends a wrong one.
+- Battery Energy on the Comet stays on its real pack size after the car has used some.
+- Windows, sunroof and tailgate controls for the Hector Tomahawk, when "Allow remote controls" is on.
+- Change a car's MG account under Reconfigure and keep its entities. Thanks to @amanzoshee.
+
 ## v1.1.2b1 (beta)
 
 - The Hector Tomahawk EV now shows Battery and the charging sensors instead of Fuel Level.

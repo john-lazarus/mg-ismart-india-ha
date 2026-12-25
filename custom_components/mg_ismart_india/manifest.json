@@ -12,7 +12,7 @@
     "mg_ismart_india_client"
   ],
   "requirements": [
-    "mg-ismart-india-client==1.6.2b1"
+    "mg-ismart-india-client==1.6.2b2"
   ],
-  "version": "1.1.2b1"
+  "version": "1.1.2b2"
 }

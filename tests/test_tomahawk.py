@@ -4,9 +4,10 @@ from __future__ import annotations
 import asyncio
 import types
 
-from mg_ismart_india_client import Snapshot, Status, Vehicle
+import pytest
+from mg_ismart_india_client import MgIndiaClient, Snapshot, Status, Vehicle
 
-from custom_components.mg_ismart_india import sensor
+from custom_components.mg_ismart_india import button, cover, sensor
 
 # Flags from an owner's car; ENGINE is set per case.
 FLAGS = {
@@ -39,3 +40,44 @@ def test_tomahawk_ev_shows_battery_and_charging_instead_of_fuel_level():
     assert "Battery" in charging and charging <= electric and "Fuel Level" not in electric
     with_engine = _sensor_names("1")
     assert "Fuel Level" in with_engine and not charging & with_engine
+
+
+@pytest.mark.parametrize(
+    "model, series, expected",
+    [
+        ("TOMAHAWK", "F520SR MY26", {"Windows", "Sunroof", "Release Tailgate"}),
+        ("Comet EV", "E230", set()),
+        ("ASTOR", "ASTOR", set()),
+    ],
+)
+def test_controls_from_the_vehicle_list(model, series, expected):
+    flags = {**FLAGS, "ENGINE": "0"}
+    config = [{"itemCode": k, "itemValue": v} for k, v in flags.items()]
+    raw = {"vehicleModelConfiguration": config}
+    car = Vehicle("V", model, model=model, series=series, raw=raw)
+    client = MgIndiaClient(None, "9999999999", "x")
+    client.vin, client._new_cars = "V", {"V": car}
+
+    async def on_new_server():
+        return True
+
+    client._on_new_server = on_new_server
+    capabilities = asyncio.run(client.refresh_capabilities())
+    coordinator = types.SimpleNamespace(
+        data=Snapshot(car, capabilities, Status()),
+        allow_controls=False,
+        last_update_success=True,
+    )
+    runtime = {"coordinator": coordinator, "client": client}
+    hass = types.SimpleNamespace(data={"mg_ismart_india": {"a": runtime}})
+    added = []
+    for platform in (cover, button):
+        entry = types.SimpleNamespace(entry_id="a")
+        asyncio.run(platform.async_setup_entry(hass, entry, added.extend))
+    controls = [
+        e for e in added if e._attr_name in {"Windows", "Sunroof", "Release Tailgate"}
+    ]
+    assert {e._attr_name for e in controls} == expected
+    assert not any(e.available for e in controls)
+    coordinator.allow_controls = True
+    assert all(e.available for e in controls)
