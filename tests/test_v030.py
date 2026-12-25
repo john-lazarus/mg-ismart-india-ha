@@ -70,7 +70,7 @@ def test_two_entries_share_one_account_client(monkeypatch):
         def entry(eid, vin, pin):
             return types.SimpleNamespace(
                 entry_id=eid,
-                data={"phone": "+91 98765 43210", "password": "pw", "vin": vin, "pin_hash": pin},
+                data={"phone": "+91 98765 43210", "password": "pw", "vin": vin, "pin_hash": pin, "allow_controls": bool(pin)},
                 options={},
                 async_on_unload=lambda cb: None,
                 add_update_listener=lambda cb: None,
@@ -90,7 +90,7 @@ def test_two_entries_share_one_account_client(monkeypatch):
         cb = hass.data["mg_ismart_india"]["b"]["coordinator"]
         assert ca.client is cb.client
         assert seen == [("VIN_A", "pa"), ("VIN_B", None)]
-        assert ca.has_pin and not cb.has_pin
+        assert ca.allow_controls and not cb.allow_controls
         await async_unload_entry(hass, a)
         assert len(accounts) == 1
         await async_unload_entry(hass, b)
@@ -122,7 +122,7 @@ def test_failed_first_refresh_leaves_no_account_record(monkeypatch):
     hass = types.SimpleNamespace(data={})
     e = types.SimpleNamespace(
         entry_id="a",
-        data={"phone": "+91 98765 43210", "password": "pw", "vin": "V", "pin_hash": None},
+        data={"phone": "+91 98765 43210", "password": "pw", "vin": "V", "pin_hash": None, "allow_controls": False},
         options={},
     )
     with pytest.raises(RuntimeError):
@@ -152,7 +152,7 @@ def test_unanswered_first_refresh_retries_once_at_parked_interval(monkeypatch):
     e = types.SimpleNamespace(
         entry_id="a",
         title="Car",
-        data={"phone": "9876543210", "password": "pw", "vin": "V", "pin_hash": None},
+        data={"phone": "9876543210", "password": "pw", "vin": "V", "pin_hash": None, "allow_controls": False},
         options={"scan_interval_parked": 30},
     )
     with pytest.raises(ConfigEntryError, match="retrying in 30 minutes"):

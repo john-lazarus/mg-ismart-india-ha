@@ -90,7 +90,7 @@ def test_setup_login_refusal_reaches_reauth_without_a_timed_retry(monkeypatch):
     e = types.SimpleNamespace(
         entry_id="a",
         title="Car",
-        data={"phone": PHONE, "password": "pw", "vin": "V", "pin_hash": None},
+        data={"phone": PHONE, "password": "pw", "vin": "V", "pin_hash": None, "allow_controls": False},
         options={},
     )
     with pytest.raises(ConfigEntryAuthFailed):
@@ -134,7 +134,7 @@ def _reauth(monkeypatch, entries, target, vehicles, password):
         return changed
 
     shared = MgIndiaClient(None, PHONE, "old")
-    shared._login_rejected = (PHONE, "old", MgIndiaLoginRejected, ("refused",))
+    shared._login_rejected = {"old": (PHONE, "old", MgIndiaLoginRejected, ("refused",))}
     hass = types.SimpleNamespace(
         data={"mg_ismart_india": {"accounts": {PHONE: {"client": shared, "entries": set()}}}},
         config_entries=types.SimpleNamespace(
@@ -187,7 +187,7 @@ def test_reauth_updates_the_whole_account_once_and_nothing_else(monkeypatch):
         assert e.options == before[e.entry_id][1]
     assert (other.data, other.options) == before["d"] and "d" not in updates
     assert reloads == ["a"]  # b reloads through its update listener; c stays disabled
-    assert shared.password == "new" and shared._login_rejected is None
+    assert shared.password == "new" and not shared._login_rejected
 
 
 def test_reauth_for_an_account_without_this_vehicle_changes_nothing(monkeypatch):
@@ -199,7 +199,7 @@ def test_reauth_for_an_account_without_this_vehicle_changes_nothing(monkeypatch)
     assert (result["type"], result["reason"]) == ("abort", "wrong_vehicle")
     assert updates == [] and reloads == []
     assert target.data["password"] == sibling.data["password"] == "old"
-    assert shared.password == "old" and shared._login_rejected is not None
+    assert shared.password == "old" and shared._login_rejected
 
 
 @pytest.mark.parametrize(
@@ -219,7 +219,7 @@ def test_reauth_errors_keep_the_form_and_write_nothing(monkeypatch, error, key):
         {"base": key},
     )
     assert updates == [] and reloads == [] and len(logins) == 1
-    assert shared._login_rejected is not None
+    assert shared._login_rejected
 
 
 def test_same_password_after_a_provider_limit_reloads_each_entry_once(monkeypatch):
@@ -231,7 +231,7 @@ def test_same_password_after_a_provider_limit_reloads_each_entry_once(monkeypatc
     assert (result["type"], result["reason"]) == ("abort", "reauth_successful")
     assert logins == [(PHONE, "old")]  # one sign-in, on the user's submit only
     assert sorted(reloads) == ["a", "b"]
-    assert shared.password == "old" and shared._login_rejected is None
+    assert shared.password == "old" and not shared._login_rejected
 
 
 def test_reauth_for_a_deleted_entry_aborts_without_signing_in(monkeypatch):

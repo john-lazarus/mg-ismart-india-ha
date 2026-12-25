@@ -108,7 +108,7 @@ def test_control_entities_unavailable_while_remote_command_running():
         data=snap,
         last_update_success=True,
         command_in_progress=True,
-        has_pin=True,
+        allow_controls=True,
     )
     client = types.SimpleNamespace()
 

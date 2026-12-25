@@ -9,6 +9,7 @@ from homeassistant.helpers.event import async_call_later
 from mg_ismart_india_client import MgIndiaClient, MgIndiaLoginRejected
 from mg_ismart_india_client.crypto import normalize_phone
 from .const import (
+    CONF_ALLOW_CONTROLS,
     CONF_PASSWORD,
     CONF_PHONE,
     CONF_PIN_HASH,
@@ -42,6 +43,14 @@ def _cancel_retry(hass: HomeAssistant, entry_id: str) -> None:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _cancel_retry(hass, entry.entry_id)
     data = {**entry.data, **entry.options}
+    if CONF_ALLOW_CONTROLS not in data:
+        # Entries from before 1.0.0: controls stay on only where a PIN was saved.
+        # Written once, so clearing the PIN later does not change the choice.
+        data[CONF_ALLOW_CONTROLS] = bool(data.get(CONF_PIN_HASH))
+        hass.config_entries.async_update_entry(
+            entry,
+            data={**entry.data, CONF_ALLOW_CONTROLS: data[CONF_ALLOW_CONTROLS]},
+        )
     # MG India allows one session per account, so entries sharing a phone
     # share one client; for_vehicle() makes them take turns on it.
     phone = normalize_phone(data[CONF_PHONE])
@@ -66,6 +75,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         data.get(CONF_PIN_HASH),
         data.get(CONF_SCAN_INTERVAL_PARKED, DEFAULT_SCAN_INTERVAL_PARKED),
         data.get(CONF_SCAN_INTERVAL_ACTIVE, DEFAULT_SCAN_INTERVAL_ACTIVE),
+        allow_controls=data[CONF_ALLOW_CONTROLS],
     )
     account["entries"].add(entry.entry_id)
     try:

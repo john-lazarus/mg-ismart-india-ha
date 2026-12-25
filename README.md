@@ -6,30 +6,46 @@ India-only by design: it uses the MG India TAP/gateway endpoints directly instea
 
 Don't run this and the MG SAIC integration (townsmcp/mg-saic-ha) on the same MG India account at the same time: they keep logging each other out and double the polling.
 
-MG India allows one login session per account, so setting this up signs the MG app out on your phone. Multi-factor login (the SMS code) isn't supported yet: switch it off in the MG app's security settings first.
+- **Use a secondary account.** MG India allows one login per account, so share your car with a second MG account and use that one here. Your phone app then stays signed in.
+- **Remote controls.** Turn on "Allow remote controls" under Configure to use AC, lock, windows and the rest. Adding your PIN is optional, but recommended while MG is still moving cars between servers.
+- **AC starts the engine on petrol cars.** Never use it in a closed garage.
+- **MG India seems to be midway through moving to a newer server.** This version tries the new one first and falls back to the old one.
+
+Multi-factor login (the SMS code) isn't supported yet: switch it off in the MG app's security settings first.
 
 ## Current scope
 - phone/password login
 - vehicle selection
 - status polling
 - doors/windows/boot/bonnet/lock/fuel/range/odometer/temperature/aux battery/CAN sensors
-- EV battery level, charging state, plug state, charge time remaining, charging completion time and charging duration (electric models only; shared accounts may not get charging data)
+- EV battery level, charging state, plug state, charge time remaining, charging completion time and charging duration (electric models only)
 - dynamic capability discovery
 - GPS location (device tracker) and speed, only while the car reports a usable fix
 - tyre pressures (only if the car reports them), side lights, dipped beam and main beam
 - EV battery energy, distance and energy since last charge, charging voltage and current
 - a Last Update diagnostic sensor showing when Home Assistant last refreshed successfully
-- PIN-protected controls for climate, lock/unlock, windows, sunroof, tailgate, find-my-car, heated seats where supported
+- optional remote controls for climate, lock/unlock, windows, sunroof, tailgate, find-my-car, heated seats where supported
 
 Polling is adaptive and set under Configure: every 30 minutes while parked (5 to 1440), every 5 minutes while charging, the AC is running or the car is moving (1 to 60).
 
 If you add several cars from the same MG account, they share one login and take turns, so they no longer log each other out.
 
-Remote controls (AC, lock, windows...) stay unavailable until the 4-digit control PIN is set under Configure.
-
 AC on/off goes through MG's servers, so it only works if your MG account has the paid remote AC subscription where MG requires one.
 
 This project is not affiliated with MG, SAIC, or JSW MG Motor India.
+
+
+## v1.0.0
+
+- Uses MG India's newer server first and falls back to the old one. MG seems to be midway through moving, so things may change.
+- Adds the Hector Tomahawk EV.
+- Charging data now works on secondary accounts.
+- Battery Energy is corrected on the ZS EV and Comet.
+- AC won't start on a Comet while it's plugged in, and now says so.
+- The PIN is now optional for remote controls. There's a new "Allow remote controls" setting, which stays off if you never saved a PIN.
+- The last saved reading is available when the car doesn't answer.
+- Shows MG's own reason when a command is refused.
+- Thanks to @townsmcp, whose work on MG's global servers helped with this one.
 
 
 ## v0.1.1

@@ -18,6 +18,7 @@ from mg_ismart_india_client import (
 )
 from mg_ismart_india_client.crypto import normalize_phone
 from .const import (
+    CONF_ALLOW_CONTROLS,
     CONF_PASSWORD,
     CONF_PHONE,
     CONF_PIN_HASH,
@@ -34,7 +35,11 @@ from .const import (
 def options_from_user_input(user_input: dict[str, Any]) -> dict[str, Any]:
     out = {
         k: user_input[k]
-        for k in (CONF_SCAN_INTERVAL_PARKED, CONF_SCAN_INTERVAL_ACTIVE)
+        for k in (
+            CONF_ALLOW_CONTROLS,
+            CONF_SCAN_INTERVAL_PARKED,
+            CONF_SCAN_INTERVAL_ACTIVE,
+        )
         if k in user_input
     }
     if user_input.get("clear_pin"):
@@ -61,6 +66,7 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             base = {
                 CONF_PHONE: user_input[CONF_PHONE],
                 CONF_PASSWORD: user_input[CONF_PASSWORD],
+                CONF_ALLOW_CONTROLS: user_input.get(CONF_ALLOW_CONTROLS, False),
             }
             pin = (user_input.get("pin") or "").strip()
             if pin:
@@ -95,6 +101,7 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             {
                 vol.Required(CONF_PHONE): str,
                 vol.Required(CONF_PASSWORD): str,
+                vol.Optional(CONF_ALLOW_CONTROLS, default=False): bool,
                 vol.Optional("pin"): str,
             }
         )
@@ -196,6 +203,11 @@ class MgIndiaOptionsFlow(config_entries.OptionsFlow):
             step_id="init",
             data_schema=vol.Schema(
                 {
+                    vol.Optional(
+                        CONF_ALLOW_CONTROLS,
+                        # An entry not set up since 1.0.0 has no choice saved yet.
+                        default=opts.get(CONF_ALLOW_CONTROLS, has_pin),
+                    ): bool,
                     vol.Optional("pin"): str,
                     vol.Optional("clear_pin", default=False): bool,
                     vol.Optional(

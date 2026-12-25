@@ -7,7 +7,8 @@
         "data": {
           "phone": "10 digit Indian mobile number",
           "password": "MG iSMART password",
-          "pin": "Vehicle control PIN (optional, needed for remote controls)"
+          "allow_controls": "Allow remote controls",
+          "pin": "Vehicle control PIN (optional)"
         }
       },
       "vehicle": {
@@ -39,8 +40,9 @@
     "step": {
       "init": {
         "title": "MG iSMART India options",
-        "description": "Vehicle control PIN is currently {pin_status}. Enter a new PIN to enable or update remote controls. Leave it blank to keep the current PIN. Tick clear to remove the saved PIN and disable controls.",
+        "description": "Vehicle control PIN is currently {pin_status}. The PIN is optional, but recommended while MG is still moving cars between servers. Enter a new PIN to add or change it, or leave it blank to keep the current one. Tick clear to remove the saved PIN.",
         "data": {
+          "allow_controls": "Allow remote controls",
           "pin": "Vehicle control PIN",
           "clear_pin": "Clear saved vehicle control PIN",
           "scan_interval_parked": "Poll interval when parked (minutes, 5-1440)",

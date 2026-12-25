@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from collections.abc import Awaitable, Callable
+from dataclasses import fields, replace
 from datetime import UTC, datetime, timedelta
 import logging
 from typing import TypeVar
@@ -16,14 +17,44 @@ from mg_ismart_india_client import (
     MgIndiaApiError,
     MgIndiaClient,
     MgIndiaCommandIndeterminate,
+    MgIndiaCommandRefused,
     MgIndiaLoginRejected,
+    MgIndiaPinRequired,
+    MgIndiaVehicleUnreachable,
     Snapshot,
+    Status,
 )
 
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 _T = TypeVar("_T")
+
+PIN_REQUIRED = (
+    "MG's newer server couldn't do this. "
+    "Add your PIN under Configure to use the older one."
+)
+
+
+def _fill_saved(saved: Status, live: Status | None, electric: bool) -> Status:
+    """A saved reading, with what it lacks taken from the last live one."""
+    if live is None:
+        return saved
+    kept = {
+        f.name: getattr(live, f.name)
+        for f in fields(saved)
+        if getattr(saved, f.name) in (None, ())
+    }
+    if saved.gps and not saved.gps.has_fix:
+        kept["gps"] = live.gps
+    if electric:
+        # A 0 means the battery level was not reported.
+        if not saved.fuel_level:
+            kept["fuel_level"] = live.fuel_level
+        elif live.charge:
+            # The Battery sensor prefers the charge level; let the saved one show.
+            kept["charge"] = replace(live.charge, soc=None)
+    return replace(saved, **kept)
 
 
 class MgIndiaCoordinator(DataUpdateCoordinator):
@@ -35,6 +66,7 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
         pin_hash: str | None,
         parked_min: int,
         active_min: int,
+        allow_controls: bool = False,
     ):
         super().__init__(
             hass,
@@ -45,6 +77,8 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
         self.client = client
         self.vin = vin
         self.pin_hash = pin_hash
+        self.allow_controls = allow_controls
+        self._live_status: Status | None = None
         self.parked_min = parked_min
         self.active_min = active_min
         self.last_update: datetime | None = None
@@ -54,20 +88,24 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
         self.last_command_status: str | None = None
         self.last_command_error: str | None = None
 
-    @property
-    def has_pin(self) -> bool:
-        return bool(self.pin_hash)
-
     async def _async_update_data(self):
         try:
             async with self.client.for_vehicle(self.vin, self.pin_hash) as c:
-                snap = await self._fetch(c)
+                try:
+                    snap = await self._fetch(c)
+                except MgIndiaVehicleUnreachable as err:
+                    snap = await self._saved(c, err)
         except MgIndiaLoginRejected as err:
             # Only a definitive login refusal: HA stops polling and asks the user to sign in again.
             raise ConfigEntryAuthFailed from err
         except (MgIndiaApiError, ClientError, TimeoutError) as err:
             raise UpdateFailed(str(err) or type(err).__name__) from err
         s = snap.status
+        if s.is_saved:
+            # "Last update" keeps the last live time.
+            self.update_interval = timedelta(minutes=self.parked_min)
+            return snap
+        self._live_status = s
         # A status poll wakes the car (CAN reads on), so CAN activity is not "active".
         active = (s.charge and s.charge.is_charging) or s.climate_running or s.is_moving
         self.update_interval = timedelta(
@@ -90,6 +128,22 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
         if c.vin != vehicle.vin:
             raise MgIndiaApiError("VIN changed during snapshot")
         return Snapshot(vehicle, caps, status)
+
+    async def _saved(
+        self, c: MgIndiaClient, unreachable: MgIndiaVehicleUnreachable
+    ) -> Snapshot:
+        """MG's saved reading for a car that did not answer, else the original error."""
+        vehicle = c.vehicle
+        if not vehicle or vehicle.vin != c.vin:
+            raise unreachable
+        try:
+            status = await c.saved_status()
+        except MgIndiaLoginRejected:
+            raise
+        except (MgIndiaApiError, ClientError, TimeoutError):
+            raise unreachable
+        status = _fill_saved(status, self._live_status, vehicle.is_electric)
+        return Snapshot(vehicle, c.capabilities, status)
 
     async def async_run_command(
         self,
@@ -117,11 +171,18 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
                 return result
             except Exception as err:
                 self.last_command_status = "failed"
-                self.last_command_error = str(err)
+                message = None
+                if isinstance(err, MgIndiaPinRequired):
+                    message = PIN_REQUIRED
+                elif isinstance(err, MgIndiaCommandRefused):
+                    message = err.reason or str(err)
+                self.last_command_error = message or str(err)
                 if refresh_if_indeterminate and isinstance(err, MgIndiaCommandIndeterminate):
                     # Lock already released here; a failed read must not hide the original error.
                     with contextlib.suppress(Exception):
                         await self.async_request_refresh()
+                if message:
+                    raise HomeAssistantError(message) from err
                 raise
             finally:
                 self.command_in_progress = False

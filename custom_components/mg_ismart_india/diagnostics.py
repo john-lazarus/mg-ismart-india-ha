@@ -64,6 +64,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
         "control_pin_configured": bool(
             entry.data.get(CONF_PIN_HASH) or entry.options.get(CONF_PIN_HASH)
         ),
+        "showing_saved_reading": bool(snap and snap.status.is_saved),
         "snapshot": {
             "vehicle": {
                 "name": getattr(vehicle, "name", None),

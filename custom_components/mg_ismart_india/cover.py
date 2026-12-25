@@ -33,7 +33,7 @@ class _Base(MgIndiaEntity, CoverEntity):
     def available(self):
         return (
             super().available
-            and self.coordinator.has_pin
+            and self.coordinator.allow_controls
             and not getattr(self.coordinator, "command_in_progress", False)
         )
 
