@@ -55,7 +55,8 @@ class MgWindows(_Base):
             12: self.status.rear_right_window_open,
         }
         chosen = [values.get(item) for item in self.caps.window_param_ids]
-        return None if not chosen else not any(v for v in chosen if v is not None)
+        known = [v for v in chosen if v is not None]
+        return not any(known) if known else None
 
     async def async_open_cover(self, **kwargs):
         await self.coordinator.async_run_command(

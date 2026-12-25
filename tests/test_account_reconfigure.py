@@ -145,7 +145,7 @@ def test_switch_only_this_vehicle_preserves_identity_and_settings(monkeypatch, s
     old_client = MgIndiaClient(None, OLD, "old")
     h = _Harness(monkeypatch, [a, b, c], accounts={OLD: {"client": old_client, "entries": {"a", "b"}}})
     result = h.submit()
-    assert (result["type"], result["reason"]) == ("abort", "reconfigure_successful")
+    assert (result["type"], result["reason"]) == ("abort", "reconfigure_successful_controls_off")
     assert h.created == [(NEW, "new")] and h.reads == [(NEW, "new")]
     assert (a.entry_id, a.unique_id, a.title) == ("a", "VIN_A", "Car")
     assert a.data == {**{k: v for k, v in before[0][0].items() if k != "pin_hash"},
@@ -180,7 +180,7 @@ def test_bad_credentials_or_wrong_vehicle_write_nothing(monkeypatch, response, e
     assert result["data_schema"]({"password": "entered"})["phone"] == NEW
 
 
-@pytest.mark.parametrize("phone", ["123", "+919123456780", "not-a-number", "१२३४५६७८९०"])
+@pytest.mark.parametrize("phone", ["123", "+91 12345", "not-a-number", "१२३४५६७८९०"])
 def test_invalid_phone_does_not_sign_in(monkeypatch, phone):
     h = _Harness(monkeypatch, [_entry()])
     assert h.submit(phone=phone)["errors"] == {"phone": "invalid_phone"}
@@ -193,7 +193,7 @@ def test_existing_destination_uses_its_shared_client(monkeypatch):
     shared = h.FakeClient(None, NEW, "new")
     h.created.clear()
     h.accounts[NEW] = {"client": shared, "entries": {"b"}}
-    assert h.submit()["reason"] == "reconfigure_successful"
+    assert h.submit()["reason"] == "reconfigure_successful_controls_off"
     assert h.created == [] and h.reads == [(NEW, "new")]
     assert [eid for eid, _ in h.updates] == ["a"]
     assert h.accounts[NEW]["client"] is shared and b.data["password"] == "new"

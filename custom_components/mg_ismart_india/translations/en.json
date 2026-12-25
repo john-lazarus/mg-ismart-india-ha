@@ -33,6 +33,10 @@
         "data": {
           "phone": "10 digit Indian mobile number",
           "password": "MG iSMART password"
+        },
+        "data_description": {
+          "phone": "The MG account this car is shared with.",
+          "password": "The iSMART password of that account."
         }
       }
     },
@@ -41,15 +45,17 @@
       "cannot_connect": "Could not connect or authenticate. Check the 10 digit Indian mobile number and MG iSMART password.",
       "mfa_enabled": "Multi-factor login is on for this MG account. Turn it off in the MG iSMART app's security settings, then try again.",
       "invalid_auth": "The MG iSMART password was rejected.",
-      "invalid_phone": "Enter the 10 digit Indian mobile number without the country code.",
+      "invalid_phone": "Enter the 10 digit Indian mobile number.",
       "wrong_vehicle": "This MG account does not include the vehicle configured in this entry.",
-      "account_password_conflict": "Another vehicle entry already uses this MG account with a different password. Enter its configured password or re-authenticate that account first."
+      "account_password_conflict": "Another vehicle entry already uses this MG account with a different password. Enter its configured password or re-authenticate that account first.",
+      "unknown": "Something unexpected went wrong. The details are in the Home Assistant log."
     },
     "abort": {
       "reauth_successful": "Re-authentication was successful",
       "wrong_vehicle": "This MG account does not include the vehicle set up in this entry.",
       "reauth_entry_missing": "The integration entry no longer exists.",
       "reconfigure_successful": "MG account reconfiguration was successful",
+      "reconfigure_successful_controls_off": "The MG account was changed. Remote controls are off now. Turn them on under Configure if you want them.",
       "reconfigure_entry_missing": "The integration entry no longer exists.",
       "reconfigure_entry_changed": "The integration entry changed while checking the account. Open Reconfigure again."
     }

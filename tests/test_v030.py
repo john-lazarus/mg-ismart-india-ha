@@ -223,3 +223,15 @@ def test_window_command_indeterminate_refreshes_once_after_lock():
         ]
 
     asyncio.run(run())
+
+
+def test_windows_are_unknown_when_no_window_state_is_known():
+    from custom_components.mg_ismart_india import cover
+
+    coordinator = types.SimpleNamespace(
+        data=Snapshot(Vehicle("V", "Car"), Capabilities(window_param_ids=(9, 10)), Status())
+    )
+    windows = cover.MgWindows(coordinator, None)
+    assert windows.is_closed is None
+    coordinator.data.status.driver_window_open = False
+    assert windows.is_closed is True

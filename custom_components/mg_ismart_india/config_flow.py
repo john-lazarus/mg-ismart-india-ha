@@ -1,5 +1,7 @@
 from __future__ import annotations
+import logging
 from typing import Any
+from aiohttp import ClientError
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
@@ -35,6 +37,8 @@ from .const import (
     DOMAIN,
     SERVERS,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 SERVER_SELECTOR = SelectSelector(
     SelectSelectorConfig(
@@ -166,8 +170,14 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self._show_reconfigure_form(old_phone)
         phone = user_input[CONF_PHONE].strip()
         password = user_input[CONF_PASSWORD]
-        if len(phone) != 10 or not phone.isascii() or not phone.isdecimal():
+        try:
+            normalized = normalize_phone(phone)
+        except MgIndiaApiError:
+            normalized = ""
+        # normalize_phone also keeps digits of other scripts.
+        if not normalized or not normalized.isascii():
             return self._show_reconfigure_form(phone, {CONF_PHONE: "invalid_phone"})
+        phone = normalized
         if not password:
             return self._show_reconfigure_form(phone, {"base": "invalid_auth"})
         switching = phone != old_phone
@@ -192,8 +202,11 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self._show_reconfigure_form(phone, {"base": "mfa_enabled"})
         except MgIndiaLoginRejected:
             return self._show_reconfigure_form(phone, {"base": "invalid_auth"})
-        except Exception:
+        except (MgIndiaApiError, ClientError, TimeoutError):
             return self._show_reconfigure_form(phone, {"base": "cannot_connect"})
+        except Exception:
+            _LOGGER.exception("Unexpected error while changing the MG account")
+            return self._show_reconfigure_form(phone, {"base": "unknown"})
 
         # The entry or credentials may have changed while the request awaited MG.
         current = self.hass.config_entries.async_get_entry(entry.entry_id)
@@ -209,12 +222,17 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self._show_reconfigure_form(phone, {"base": "wrong_vehicle"})
         if switching and self._account_password_conflicts(phone, password):
             return self._show_reconfigure_form(phone, {"base": "account_password_conflict"})
+        reason = "reconfigure_successful"
         if switching:
+            settings = {**current.data, **current.options}
+            # An entry not set up since 1.0.0 has controls on where a PIN is saved.
+            if settings.get(CONF_ALLOW_CONTROLS, bool(settings.get(CONF_PIN_HASH))):
+                reason = "reconfigure_successful_controls_off"
             self._apply_new_account(current, phone, password)
         else:
             # Passwords belong to accounts, not individual cars.
             self._apply_new_password(old_phone, password)
-        return self.async_abort(reason="reconfigure_successful")
+        return self.async_abort(reason=reason)
 
     def _account_password_conflicts(self, phone: str, password: str) -> bool:
         """Never silently change the password of the account the car is joining."""
