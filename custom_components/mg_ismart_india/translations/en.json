@@ -26,18 +26,32 @@
         "data": {
           "password": "MG iSMART password"
         }
+      },
+      "reconfigure": {
+        "title": "Change MG iSMART account",
+        "description": "Enter the account credentials for this vehicle. The vehicle and its existing entities stay the same. If you switch to another phone number, remote controls will be disabled and the saved control PIN cleared; re-enable them under Configure if desired. Changing only the password updates every entry using that account.",
+        "data": {
+          "phone": "10 digit Indian mobile number",
+          "password": "MG iSMART password"
+        }
       }
     },
     "error": {
       "invalid_pin": "Use a 4-digit vehicle control PIN.",
       "cannot_connect": "Could not connect or authenticate. Check the 10 digit Indian mobile number and MG iSMART password.",
       "mfa_enabled": "Multi-factor login is on for this MG account. Turn it off in the MG iSMART app's security settings, then try again.",
-      "invalid_auth": "The MG iSMART password was rejected."
+      "invalid_auth": "The MG iSMART password was rejected.",
+      "invalid_phone": "Enter the 10 digit Indian mobile number without the country code.",
+      "wrong_vehicle": "This MG account does not include the vehicle configured in this entry.",
+      "account_password_conflict": "Another vehicle entry already uses this MG account with a different password. Enter its configured password or re-authenticate that account first."
     },
     "abort": {
       "reauth_successful": "Re-authentication was successful",
       "wrong_vehicle": "This MG account does not include the vehicle set up in this entry.",
-      "reauth_entry_missing": "The integration entry no longer exists."
+      "reauth_entry_missing": "The integration entry no longer exists.",
+      "reconfigure_successful": "MG account reconfiguration was successful",
+      "reconfigure_entry_missing": "The integration entry no longer exists.",
+      "reconfigure_entry_changed": "The integration entry changed while checking the account. Open Reconfigure again."
     }
   },
   "selector": {
