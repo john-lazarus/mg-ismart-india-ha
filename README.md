@@ -35,6 +35,10 @@ AC on/off goes through MG's servers, so it only works if your MG account has the
 This project is not affiliated with MG, SAIC, or JSW MG Motor India.
 
 
+## v1.1.2b1 (beta)
+
+- The Hector Tomahawk EV now shows Battery and the charging sensors instead of Fuel Level.
+
 ## v1.1.1
 
 - Charging Duration stops when the charge ends. The Comet kept counting after that.
