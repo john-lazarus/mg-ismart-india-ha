@@ -1,15 +1,5 @@
 {
   "name": "MG iSMART India",
   "render_readme": true,
-  "domains": [
-    "sensor",
-    "device_tracker",
-    "binary_sensor",
-    "lock",
-    "climate",
-    "cover",
-    "button",
-    "select"
-  ],
   "homeassistant": "2024.8.0"
 }
