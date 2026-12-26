@@ -49,7 +49,7 @@
     "error": {
       "invalid_pin": "Use a 4-digit vehicle control PIN.",
       "cannot_connect": "Could not connect or authenticate. Check the 10 digit Indian mobile number and MG iSMART password.",
-      "mfa_enabled": "Multi-factor login is on for this MG account. The integration cannot complete MFA. To keep MFA enabled, use another authorised MG account without MFA.",
+      "mfa_enabled": "Multi-factor login is on for this MG account. The integration cannot complete MFA. Turn it off in the MG iSMART app's security settings, or use another authorised MG account without MFA.",
       "invalid_auth": "The MG iSMART password was rejected.",
       "invalid_phone": "Enter the 10 digit Indian mobile number.",
       "wrong_vehicle": "This MG account does not include the vehicle configured in this entry.",
