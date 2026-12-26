@@ -167,7 +167,8 @@ def _reauth(monkeypatch, entries, target, vehicles, password):
     flow.context = {"source": "reauth", "entry_id": target}
     first = asyncio.run(flow.async_step_reauth({}))
     assert (first["type"], first["step_id"]) == ("form", "reauth_confirm")
-    field = next(iter(first["data_schema"].schema.values()))
+    field = next(v for k, v in first["data_schema"].schema.items() if k.schema == "password")
+    assert first["data_schema"]({"password": "entered"})["phone"] == PHONE
     assert field.config["type"] == "password"
     result = asyncio.run(flow.async_step_reauth_confirm({"password": password}))
     return result, updates, reloads, logins, shared

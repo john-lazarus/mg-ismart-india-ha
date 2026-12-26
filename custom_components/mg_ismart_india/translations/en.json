@@ -22,9 +22,15 @@
         }
       },
       "reauth_confirm": {
-        "title": "MG iSMART India",
+        "title": "Recover MG iSMART connection",
+        "description": "Enter the password for the current MG account, or change the mobile number to switch this vehicle to another authorised MG account. Changing only the password updates all entries for that account. Switching accounts keeps this vehicle and its entities, clears the saved control PIN and turns off remote controls.",
         "data": {
+          "phone": "MG iSMART mobile number",
           "password": "MG iSMART password"
+        },
+        "data_description": {
+          "phone": "Keep this number to update its password, or enter another account that has access to this vehicle.",
+          "password": "The password for the account entered above."
         }
       },
       "reconfigure": {
@@ -43,7 +49,7 @@
     "error": {
       "invalid_pin": "Use a 4-digit vehicle control PIN.",
       "cannot_connect": "Could not connect or authenticate. Check the 10 digit Indian mobile number and MG iSMART password.",
-      "mfa_enabled": "Multi-factor login is on for this MG account. Turn it off in the MG iSMART app's security settings, then try again.",
+      "mfa_enabled": "Multi-factor login is on for this MG account. The integration cannot complete MFA. To keep MFA enabled, use another authorised MG account without MFA.",
       "invalid_auth": "The MG iSMART password was rejected.",
       "invalid_phone": "Enter the 10 digit Indian mobile number.",
       "wrong_vehicle": "This MG account does not include the vehicle configured in this entry.",
@@ -57,7 +63,8 @@
       "reconfigure_successful": "MG account reconfiguration was successful",
       "reconfigure_successful_controls_off": "The MG account was changed. Remote controls are off now. Turn them on under Configure if you want them.",
       "reconfigure_entry_missing": "The integration entry no longer exists.",
-      "reconfigure_entry_changed": "The integration entry changed while checking the account. Open Reconfigure again."
+      "reconfigure_entry_changed": "The integration entry changed while checking the account. Open Reconfigure again.",
+      "reauth_entry_changed": "The integration account or settings changed while this form was open. Open the repair again."
     }
   },
   "selector": {
