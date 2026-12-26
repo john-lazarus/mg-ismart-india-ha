@@ -12,7 +12,7 @@ pytest.importorskip("pytest_homeassistant_custom_component")
 
 from aiohttp import ClientError
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
 from mg_ismart_india_client import (
     Capabilities,
     MgIndiaApiError,
@@ -45,6 +45,7 @@ class MG:
     def __init__(self):
         self.cars = ["VIN_A", "VIN_B", "VIN_C"]
         self.error = None
+        self.errors_by_phone = {}
         self.on_read = None
         self.clients = []
 
@@ -69,6 +70,8 @@ def mg(monkeypatch):
             self.calls += 1
             if server.on_read:
                 await server.on_read()
+            if self.phone in server.errors_by_phone:
+                raise server.errors_by_phone[self.phone]
             if server.error:
                 raise server.error
             cars = [Vehicle(vin, f"Car {vin[-1]}") for vin in server.cars]
@@ -358,3 +361,59 @@ async def test_entry_already_gone_when_the_step_runs(hass, mg):
     flow.hass, flow.context = hass, {"source": "reconfigure", "entry_id": "gone"}
     result = await flow.async_step_reconfigure()
     assert result["reason"] == "reconfigure_entry_missing" in STRINGS["abort"]
+
+
+async def test_mfa_repair_can_switch_account_without_disabling_mfa(hass, mg, setups):
+    """Reproduce the real recovery card after enabling MFA on the existing account."""
+    entry = _entry()
+    await _add(hass, entry)
+    identity = (entry.entry_id, entry.unique_id, entry.title)
+    registries = _registries(hass, entry)
+    before = _snapshot(hass)
+
+    # A fresh login now needs MFA; HA automatically starts the repair flow.
+    mg.errors_by_phone[OLD] = MgIndiaMfaRequired("MFA enabled")
+    assert not await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    progress = hass.config_entries.flow.async_progress_by_handler(
+        mod.DOMAIN, match_context={"entry_id": entry.entry_id, "source": "reauth"}
+    )
+    assert len(progress) == 1
+    form = progress[0]
+    assert form["step_id"] == "reauth_confirm"
+    # async_progress returns metadata; configure(None) returns the form itself.
+    form = await hass.config_entries.flow.async_configure(form["flow_id"])
+    assert form["data_schema"]({"password": "entered"})["phone"] == OLD
+    password_key = next(k for k in form["data_schema"].schema if k == "password")
+    assert password_key.default is vol.UNDEFINED
+    issue_id = f"config_entry_reauth_{mod.DOMAIN}_{entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue("homeassistant", issue_id) is not None
+    setups[:] = []
+
+    result = await _submit(hass, form, phone=OLD, password="old")
+    assert result["step_id"] == "reauth_confirm"
+    assert result["errors"] == {"base": "mfa_enabled"}
+    assert _snapshot(hass) == before and setups == []
+
+    result = await _submit(hass, result, phone="+91 91234 56780")
+    assert result["reason"] == "reconfigure_successful_controls_off"
+    assert hass.config_entries.async_entries(mod.DOMAIN) == [entry]
+    assert (entry.entry_id, entry.unique_id, entry.title) == identity
+    assert _registries(hass, entry) == registries
+    assert (entry.data["phone"], entry.data["password"]) == (NEW, "new")
+    assert entry.data["allow_controls"] is False
+    assert "pin_hash" not in entry.data and "pin_hash" not in entry.options
+    assert dict(entry.options) == {
+        "scan_interval_parked": 90, "scan_interval_active": 7, "allow_controls": False,
+    }
+    assert setups == [entry.entry_id] and entry.state is ConfigEntryState.LOADED
+    assert not hass.config_entries.flow.async_progress_by_handler(
+        mod.DOMAIN, match_context={"entry_id": entry.entry_id, "source": "reauth"}
+    )
+    assert ir.async_get(hass).async_get_issue("homeassistant", issue_id) is None
+    assert OLD in mg.errors_by_phone  # In particular, the old account still requires MFA.
+    runtime = hass.data[mod.DOMAIN][entry.entry_id]
+    assert runtime["client"].phone == NEW
+    await runtime["coordinator"].async_refresh()
+    assert runtime["coordinator"].last_update_success

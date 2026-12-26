@@ -75,6 +75,7 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     def __init__(self):
         self._base = {}
         self._vehicles = []
+        self._reauth_phone: str | None = None
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None):
         errors = {}
@@ -146,9 +147,9 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             ),
         )
 
-    def _show_reconfigure_form(self, phone: str, errors=None):
+    def _show_account_form(self, phone: str, errors=None, *, step_id: str):
         return self.async_show_form(
-            step_id="reconfigure",
+            step_id=step_id,
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_PHONE, default=phone): str,
@@ -162,12 +163,22 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None):
         """Change the account of this vehicle without replacing its config entry."""
+        return await self._async_reconfigure_account(user_input, step_id="reconfigure")
+
+    async def _async_reconfigure_account(
+        self, user_input: dict[str, Any] | None, *, step_id: str
+    ):
+        """Validate and apply an account change from either entry point."""
+        def show_form(phone: str, errors=None):
+            return self._show_account_form(phone, errors, step_id=step_id)
+
+        abort_prefix = "reauth" if step_id == "reauth_confirm" else "reconfigure"
         entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
         if entry is None:
-            return self.async_abort(reason="reconfigure_entry_missing")
+            return self.async_abort(reason=f"{abort_prefix}_entry_missing")
         old_phone = normalize_phone(entry.data[CONF_PHONE])
         if user_input is None:
-            return self._show_reconfigure_form(old_phone)
+            return show_form(old_phone)
         phone = user_input[CONF_PHONE].strip()
         password = user_input[CONF_PASSWORD]
         try:
@@ -176,13 +187,13 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             normalized = ""
         # normalize_phone also keeps digits of other scripts.
         if not normalized or not normalized.isascii():
-            return self._show_reconfigure_form(phone, {CONF_PHONE: "invalid_phone"})
+            return show_form(phone, {CONF_PHONE: "invalid_phone"})
         phone = normalized
         if not password:
-            return self._show_reconfigure_form(phone, {"base": "invalid_auth"})
+            return show_form(phone, {"base": "invalid_auth"})
         switching = phone != old_phone
         if switching and self._account_password_conflicts(phone, password):
-            return self._show_reconfigure_form(phone, {"base": "account_password_conflict"})
+            return show_form(phone, {"base": "account_password_conflict"})
 
         # Preserve the entry's selected server, including an options override.
         server = {**entry.data, **entry.options}.get(CONF_SERVER, "auto")
@@ -199,29 +210,29 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             async with client.for_vehicle(None, server=server):
                 vehicles = await client.vehicles()
         except MgIndiaMfaRequired:
-            return self._show_reconfigure_form(phone, {"base": "mfa_enabled"})
+            return show_form(phone, {"base": "mfa_enabled"})
         except MgIndiaLoginRejected:
-            return self._show_reconfigure_form(phone, {"base": "invalid_auth"})
+            return show_form(phone, {"base": "invalid_auth"})
         except (MgIndiaApiError, ClientError, TimeoutError):
-            return self._show_reconfigure_form(phone, {"base": "cannot_connect"})
+            return show_form(phone, {"base": "cannot_connect"})
         except Exception:
             _LOGGER.exception("Unexpected error while changing the MG account")
-            return self._show_reconfigure_form(phone, {"base": "unknown"})
+            return show_form(phone, {"base": "unknown"})
 
         # The entry or credentials may have changed while the request awaited MG.
         current = self.hass.config_entries.async_get_entry(entry.entry_id)
         if current is None:
-            return self.async_abort(reason="reconfigure_entry_missing")
+            return self.async_abort(reason=f"{abort_prefix}_entry_missing")
         if (
             (current.data[CONF_PHONE], current.data[CONF_PASSWORD], current.data[CONF_VIN])
             != original
             or {**current.data, **current.options}.get(CONF_SERVER, "auto") != server
         ):
-            return self.async_abort(reason="reconfigure_entry_changed")
+            return self.async_abort(reason=f"{abort_prefix}_entry_changed")
         if current.data[CONF_VIN] not in {v.vin for v in vehicles}:
-            return self._show_reconfigure_form(phone, {"base": "wrong_vehicle"})
+            return show_form(phone, {"base": "wrong_vehicle"})
         if switching and self._account_password_conflicts(phone, password):
-            return self._show_reconfigure_form(phone, {"base": "account_password_conflict"})
+            return show_form(phone, {"base": "account_password_conflict"})
         reason = "reconfigure_successful"
         if switching:
             settings = {**current.data, **current.options}
@@ -275,8 +286,31 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
         if entry is None:
             return self.async_abort(reason="reauth_entry_missing")
+        # The repair form may remain open while another flow changes this entry.
+        # Do not interpret its old prefilled number as an intentional switch back.
+        current_phone = normalize_phone(entry.data[CONF_PHONE])
+        if self._reauth_phone is None:
+            self._reauth_phone = current_phone
+        elif self._reauth_phone != current_phone:
+            return self.async_abort(reason="reauth_entry_changed")
         if user_input is not None:
+            requested_phone = user_input.get(CONF_PHONE, current_phone).strip()
+            try:
+                normalized = normalize_phone(requested_phone)
+            except MgIndiaApiError:
+                normalized = ""
+            if normalized != current_phone or not normalized.isascii():
+                # Use the same vehicle, credentials, conflict, race and control
+                # checks as Reconfigure. Keep the step id on retry so HA finishes
+                # the existing reauth flow and removes its repair on success.
+                return await self._async_reconfigure_account(
+                    {**user_input, CONF_PHONE: requested_phone}, step_id="reauth_confirm"
+                )
             password = user_input[CONF_PASSWORD]
+            if not password:
+                return self._show_account_form(
+                    current_phone, {"base": "invalid_auth"}, step_id="reauth_confirm"
+                )
             # Read once: Reconfigure can move the entry to another account while MG answers.
             phone = entry.data[CONF_PHONE]
             # A fresh client, so a refusal latched on the shared one cannot block the user's own sign-in.
@@ -297,16 +331,8 @@ class MgIndiaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     return self.async_abort(reason="wrong_vehicle")
                 self._apply_new_password(phone, password)
                 return self.async_abort(reason="reauth_successful")
-        return self.async_show_form(
-            step_id="reauth_confirm",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_PASSWORD): TextSelector(
-                        TextSelectorConfig(type=TextSelectorType.PASSWORD)
-                    )
-                }
-            ),
-            errors=errors,
+        return self._show_account_form(
+            current_phone, errors, step_id="reauth_confirm"
         )
 
     def _apply_new_password(self, phone: str, password: str) -> None:
