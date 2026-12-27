@@ -61,7 +61,12 @@ def _fill_saved(saved: Status, live: Status | None, electric: bool) -> Status:
 
 
 def car_is_on(status: Status) -> bool | None:
-    """False when power mode and engine status are both 0, None if neither was sent."""
+    """False when power mode and engine status are both 0, None if neither was sent.
+
+    Also None for a saved reading: its power mode is that of the last live one.
+    """
+    if status.is_saved:
+        return None
     modes = [m for m in (status.power_mode_raw, status.engine_status_raw) if m is not None]
     return any(modes) if modes else None
 

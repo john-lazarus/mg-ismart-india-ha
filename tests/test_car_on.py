@@ -83,3 +83,12 @@ def test_sunroof_refreshes_after_an_unclear_answer(method):
     with pytest.raises(MgIndiaCommandIndeterminate):
         asyncio.run(getattr(cover.MgSunroof(c, None), method)())
     assert "sunroof" in seen["name"] and seen["refresh"] is True
+
+
+def test_car_on_is_unknown_in_a_saved_reading():
+    # MG's saved reading has no power mode, so it is the one of the last live reading.
+    live = Status(power_mode_raw=2, engine_status_raw=0)
+    saved = co._fill_saved(Status(engine_status_raw=0, is_saved=True), live, False)
+    assert saved.power_mode_raw == 2
+    c = types.SimpleNamespace(data=Snapshot(Vehicle("V", "x"), None, saved))
+    assert binary_sensor.MgCarOn(c).is_on is None
