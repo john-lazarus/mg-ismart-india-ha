@@ -6,6 +6,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
 )
 from .const import DOMAIN
+from .coordinator import car_is_on
 from .entity import MgIndiaEntity
 
 BINS = [
@@ -46,7 +47,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities(
         [MgIndiaBinary(c, *b) for b in BINS]
         + [MgChargeBinary(c, *b) for b in CHARGE_BINS if ev]
-        + [MgCommandInProgress(c)]
+        + [MgCarOn(c), MgCommandInProgress(c)]
     )
 
 
@@ -73,6 +74,24 @@ class MgChargeBinary(MgIndiaEntity, BinarySensorEntity):
     @property
     def is_on(self):
         return getattr(getattr(self.status, "charge", None), self._attr, None)
+
+
+class MgCarOn(MgIndiaEntity, BinarySensorEntity):
+    _attr_device_class = BinarySensorDeviceClass.RUNNING
+
+    def __init__(self, c):
+        super().__init__(c, "car_on", "Car On")
+
+    @property
+    def is_on(self):
+        return car_is_on(self.status) if self.status else None
+
+    @property
+    def extra_state_attributes(self):
+        return {
+            "power_mode": getattr(self.status, "power_mode_raw", None),
+            "engine_status": getattr(self.status, "engine_status_raw", None),
+        }
 
 
 class MgCommandInProgress(MgIndiaEntity, BinarySensorEntity):

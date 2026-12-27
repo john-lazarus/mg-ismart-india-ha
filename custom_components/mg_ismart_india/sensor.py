@@ -164,6 +164,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities(
         [MgIndiaSensor(c, *s) for s in SENSORS if not (ev and s[0] == "fuel_level")]
         + [MgChargeSensor(c, *s) for s in CHARGE_SENSORS if ev]
+        + ([MgDistanceTodaySensor(c)] if ev else [])
         + [MgLastCommandSensor(c), MgLastUpdateSensor(c), MgSpeedSensor(c)]
         + [MgTyreSensor(c, *t) for t in TYRES if has_tyres]
     )
@@ -209,6 +210,20 @@ class MgChargeSensor(MgIndiaEntity, SensorEntity):
         ):
             return datetime.fromtimestamp(v, UTC)
         return v
+
+
+class MgDistanceTodaySensor(MgIndiaEntity, SensorEntity):
+    _attr_native_unit_of_measurement = UnitOfLength.KILOMETERS
+    _attr_device_class = SensorDeviceClass.DISTANCE
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+
+    def __init__(self, c):
+        super().__init__(c, "distance_today", "Distance Today")
+
+    @property
+    def native_value(self):
+        raw = getattr(getattr(self.status, "charge", None), "mileage_of_day_raw", None)
+        return None if raw is None else raw / 10
 
 
 class MgLastCommandSensor(MgIndiaEntity, SensorEntity):
