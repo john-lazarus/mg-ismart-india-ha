@@ -219,7 +219,7 @@ def test_window_command_indeterminate_refreshes_once_after_lock():
         assert calls == [
             ("Open windows", {"refresh_if_indeterminate": True}),
             ("Close windows", {"refresh_if_indeterminate": True}),
-            ("Close sunroof", {}),
+            ("Close sunroof", {"refresh_if_indeterminate": True}),
         ]
 
     asyncio.run(run())

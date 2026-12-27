@@ -87,10 +87,14 @@ class MgSunroof(_Base):
 
     async def async_open_cover(self, **kwargs):
         await self.coordinator.async_run_command(
-            "Open sunroof", lambda: self.client.control_sunroof(True)
+            "Open sunroof",
+            lambda: self.client.control_sunroof(True),
+            refresh_if_indeterminate=True,
         )
 
     async def async_close_cover(self, **kwargs):
         await self.coordinator.async_run_command(
-            "Close sunroof", lambda: self.client.control_sunroof(False)
+            "Close sunroof",
+            lambda: self.client.control_sunroof(False),
+            refresh_if_indeterminate=True,
         )

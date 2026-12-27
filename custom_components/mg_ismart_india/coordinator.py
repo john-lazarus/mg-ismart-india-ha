@@ -60,6 +60,12 @@ def _fill_saved(saved: Status, live: Status | None, electric: bool) -> Status:
     return replace(saved, **kept)
 
 
+def car_is_on(status: Status) -> bool | None:
+    """False when power mode and engine status are both 0, None if neither was sent."""
+    modes = [m for m in (status.power_mode_raw, status.engine_status_raw) if m is not None]
+    return any(modes) if modes else None
+
+
 class MgIndiaCoordinator(DataUpdateCoordinator):
     def __init__(
         self,
@@ -123,7 +129,13 @@ class MgIndiaCoordinator(DataUpdateCoordinator):
             return snap
         self._live_status = s
         # A status poll wakes the car (CAN reads on), so CAN activity is not "active".
-        active = (s.charge and s.charge.is_charging) or s.climate_running or s.is_moving
+        # A car that is on stays active when stopped in traffic, where its speed is 0.
+        active = (
+            (s.charge and s.charge.is_charging)
+            or s.climate_running
+            or s.is_moving
+            or car_is_on(s)
+        )
         self.update_interval = timedelta(
             minutes=self.active_min if active else self.parked_min
         )
