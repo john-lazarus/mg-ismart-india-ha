@@ -37,6 +37,17 @@ AC on/off goes through MG's servers, so it only works if your MG account has the
 This project is not affiliated with MG, SAIC, or JSW MG Motor India.
 
 
+## v1.1.2b3 (beta)
+
+- New Car On sensor. The car is also read at the active interval while it is on. Thanks to @dhiru1602.
+- New Distance Today sensor for electric cars. It is the car's own counter: a Comet can still show the last day's distance the next morning. Thanks to @dhiru1602.
+- Windows and sunroof: the car is read again before an error is shown.
+- Speed on the Comet was ten times too low.
+- A wrong range right after a drive, a battery level of 0 and a battery energy of 0 are replaced by the last good reading.
+- Charge Time Remaining no longer shows 136 hours when a charge starts.
+- No tailgate control on cars that MG lists without one.
+- The login repair can also switch a car to another MG account. Thanks to @amanzoshee.
+
 ## v1.1.2b2 (beta)
 
 - Keeps the last good battery level and range when a parked car sends a wrong one.
