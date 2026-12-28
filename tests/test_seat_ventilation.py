@@ -31,6 +31,7 @@ def make(caps=None, **status):
         allow_controls=True,
         command_in_progress=False,
         last_update_success=True,
+        last_update=1,
     )
     client = types.SimpleNamespace(control_ventilated_seat=control)
     entities = []
@@ -124,3 +125,25 @@ def test_the_user_sees_why_mg_refused(reason):
 
     asyncio.run(run())
     assert sent == [("POST", "/vehicle/control", "22")]
+
+
+def test_the_new_speed_shows_until_the_car_is_read_again():
+    coordinator, (driver, passenger), *_ = make(
+        **ON, front_left_seat_vent_level=3, front_right_seat_vent_level=2
+    )
+    asyncio.run(driver.async_select_option("1"))
+    assert (driver.current_option, passenger.current_option) == ("1", "2")
+    coordinator.last_update = 2  # a new reading: what the car says counts again
+    assert driver.current_option == "3"
+
+
+def test_a_failed_change_keeps_the_speed():
+    coordinator, (driver, _), *_ = make(**ON, front_left_seat_vent_level=3)
+
+    async def fails(*_):
+        raise HomeAssistantError("refused")
+
+    driver.client.control_ventilated_seat = fails
+    with pytest.raises(HomeAssistantError):
+        asyncio.run(driver.async_select_option("1"))
+    assert driver.current_option == "3"

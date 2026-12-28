@@ -72,6 +72,8 @@ class MgSeatVentilation(MgIndiaEntity, SelectEntity):
         self.client = client
         self.side = side
         self.vent_side = "front_left" if side == "driver" else "front_right"
+        # The speed MG accepted, and the last reading before that.
+        self._sent = None
 
     @property
     def available(self):
@@ -83,6 +85,9 @@ class MgSeatVentilation(MgIndiaEntity, SelectEntity):
 
     @property
     def current_option(self):
+        # Show it until the car is read again, which can take 10 seconds or more.
+        if self._sent and self._sent[1] == self.coordinator.last_update:
+            return self._sent[0]
         status = self.status
         # MG's saved reading has no seat levels, only those of the last live one.
         if status is None or status.is_saved:
@@ -94,9 +99,12 @@ class MgSeatVentilation(MgIndiaEntity, SelectEntity):
         return self._attr_options[level] if level < len(self._attr_options) else None
 
     async def async_select_option(self, option):
-        level = self._attr_options.index(option)
+        async def send():
+            await self.client.control_ventilated_seat(
+                self.side, self._attr_options.index(option)
+            )
+            self._sent = (option, self.coordinator.last_update)
+
         await self.coordinator.async_run_command(
-            f"Set {self.side} seat ventilation",
-            lambda: self.client.control_ventilated_seat(self.side, level),
-            refresh_if_indeterminate=True,
+            f"Set {self.side} seat ventilation", send, refresh_if_indeterminate=True
         )
