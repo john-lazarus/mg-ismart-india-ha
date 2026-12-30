@@ -19,6 +19,7 @@ from homeassistant.const import (
     UnitOfTemperature,
 )
 from .const import DOMAIN
+from .coordinator import car_is_on
 from .entity import MgIndiaEntity
 
 SENSORS = [
@@ -204,7 +205,16 @@ class MgChargeSensor(MgIndiaEntity, SensorEntity):
     def native_value(self):
         if self._attr == "soc":
             return self.coordinator.data.battery_soc
-        v = getattr(getattr(self.status, "charge", None), self._attr, None)
+        charge = getattr(self.status, "charge", None)
+        v = getattr(charge, self._attr, None)
+        # While driving the Comet sends the motor's power here.
+        if (
+            self._attr == "charging_power_kw"
+            and charge is not None
+            and not charge.is_charging
+            and car_is_on(self.status)
+        ):
+            return 0
         if self._attr_device_class == SensorDeviceClass.TIMESTAMP and isinstance(
             v, int
         ):

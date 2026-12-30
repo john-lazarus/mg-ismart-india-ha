@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import types
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
@@ -92,3 +93,16 @@ def test_car_on_is_unknown_in_a_saved_reading():
     assert saved.power_mode_raw == 2
     c = types.SimpleNamespace(data=Snapshot(Vehicle("V", "x"), None, saved))
     assert binary_sensor.MgCarOn(c).is_on is None
+
+
+@pytest.mark.parametrize(
+    "power, charging, shown",
+    [(2, False, 0), (2, True, 6.336), (0, False, 6.336), (None, False, 6.336)],
+    ids=["driving", "charging", "parked", "unknown"],
+)
+def test_charging_power_is_0_while_driving(power, charging, shown):
+    charge = replace(_status().charge, is_charging=charging, charging_voltage=120, charging_current=52.8)
+    status = Status(charge=charge, power_mode_raw=power)
+    c = types.SimpleNamespace(data=Snapshot(Vehicle("V", "x"), None, status))
+    spec = next(s for s in sensor.CHARGE_SENSORS if s[0] == "charging_power")
+    assert sensor.MgChargeSensor(c, *spec).native_value == pytest.approx(shown)
