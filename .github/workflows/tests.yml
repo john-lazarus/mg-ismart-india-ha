@@ -55,5 +55,5 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          # The repository has no topics. Brand icons are in the integration folder.
+          # Forks have no topics. Brand icons are in the integration folder.
           ignore: topics
