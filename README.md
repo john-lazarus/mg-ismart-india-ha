@@ -37,27 +37,19 @@ AC on/off goes through MG's servers, so it only works if your MG account has the
 This project is not affiliated with MG, SAIC, or JSW MG Motor India.
 
 
-## v1.1.2b3 (beta)
+## v1.1.2
 
+- The Hector Tomahawk EV now shows Battery and the charging sensors instead of Fuel Level. It also gets windows and sunroof controls when "Allow remote controls" is on.
 - New Car On sensor. The car is also read at the active interval while it is on. Thanks to @dhiru1602.
-- New Distance Today sensor for electric cars. It is the car's own counter: a Comet can still show the last day's distance the next morning. Thanks to @dhiru1602.
-- Windows and sunroof: the car is read again before an error is shown.
+- New Distance Today sensor for electric cars. It is the car's own counter: a Comet keeps showing the last day's distance until its next drive. Thanks to @dhiru1602.
+- A car can be moved to another MG account under Reconfigure, or in the login repair, and keeps its entities. Thanks to @amanzoshee.
 - Speed on the Comet was ten times too low.
-- A wrong range right after a drive, a battery level of 0 and a battery energy of 0 are replaced by the last good reading.
+- Wrong battery, range and battery energy readings are replaced by the last good one.
+- Battery Energy on the Comet stays on its real pack size after the car has used some.
+- Windows and sunroof: the car is read again before an error is shown.
 - Charge Time Remaining no longer shows 136 hours when a charge starts.
 - No tailgate control on cars that MG lists without one.
-- The login repair can also switch a car to another MG account. Thanks to @amanzoshee.
-
-## v1.1.2b2 (beta)
-
-- Keeps the last good battery level and range when a parked car sends a wrong one.
-- Battery Energy on the Comet stays on its real pack size after the car has used some.
-- Windows, sunroof and tailgate controls for the Hector Tomahawk, when "Allow remote controls" is on.
-- Change a car's MG account under Reconfigure and keep its entities. Thanks to @amanzoshee.
-
-## v1.1.2b1 (beta)
-
-- The Hector Tomahawk EV now shows Battery and the charging sensors instead of Fuel Level.
+- Needs Home Assistant 2025.1 or newer.
 
 ## v1.1.1
 
