@@ -37,6 +37,13 @@ AC on/off goes through MG's servers, so it only works if your MG account has the
 This project is not affiliated with MG, SAIC, or JSW MG Motor India.
 
 
+## v1.2.0b1 (beta)
+
+- Seat ventilation for the driver and passenger seat of the Hector Tomahawk, when "Allow remote controls" is on. The car must be switched off and locked. Thanks to @dhiru1602.
+- Commands that worked on the Tomahawk no longer end as unknown because its clock is a second ahead.
+- Plugged In and Battery Energy on the Comet no longer change for a single wrong reading while it is parked.
+- Charging Power shows 0 while driving.
+
 ## v1.1.2
 
 - The Hector Tomahawk EV now shows Battery and the charging sensors instead of Fuel Level. It also gets windows and sunroof controls when "Allow remote controls" is on.
